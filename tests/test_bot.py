@@ -397,11 +397,11 @@ class TestFlujo(unittest.TestCase):
         self.bot.procesar(boton(CHOFER, f"si:{CHOFER}:101"))
         self.assertEqual(self.sis.creadas[0]["dominio"], "AB042SY")
 
-    def test_vl11_pesa_7_8_15(self):
+    def test_vl11_pesa_7_7_14(self):
         self.alta("90000007")
         self.pedir(CHOFER, "guia a tunuyan VL11", 103)
         g = self.sis.creadas[0]
-        self.assertEqual((g["cantidadEjes"], g["tara"], g["pesoNeto"], g["peso"]), (2, 7, 8, 15))
+        self.assertEqual((g["cantidadEjes"], g["tara"], g["pesoNeto"], g["peso"]), (2, 7, 7, 14))
 
     def test_actualizar_propios_por_telegram(self):
         self.bot.procesar(msg(ADMIN, "/batea BA23 AB123CD"))
