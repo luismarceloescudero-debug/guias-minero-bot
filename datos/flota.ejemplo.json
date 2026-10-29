@@ -1,0 +1,168 @@
+{
+  "pesos_por_ejes": {
+    "5": {
+      "tara": 17,
+      "neto": 25
+    },
+    "6": {
+      "tara": 18,
+      "neto": 27
+    },
+    "2": {
+      "tara": 7,
+      "neto": 7
+    }
+  },
+  "tractores": {
+    "TR14": {
+      "dominio": "LEE010",
+      "ejes": 5,
+      "origen": "lujan"
+    },
+    "TR18": {
+      "dominio": "AB042SY",
+      "ejes": 5,
+      "origen": "lujan"
+    },
+    "TR20": {
+      "dominio": "AD031FG",
+      "ejes": 5,
+      "origen": "lujan"
+    },
+    "TR21": {
+      "dominio": "AD291BF",
+      "ejes": 6,
+      "origen": "lujan"
+    },
+    "TR23": {
+      "dominio": "AE034SY",
+      "ejes": 6,
+      "origen": "lujan"
+    },
+    "TR32": {
+      "dominio": "AF878MF",
+      "ejes": 6,
+      "origen": "lujan"
+    },
+    "TR34": {
+      "dominio": "AH338BX",
+      "ejes": 6,
+      "origen": "lujan"
+    },
+    "TR35": {
+      "dominio": "AH380RB",
+      "ejes": 5,
+      "origen": "lujan"
+    },
+    "VL11": {
+      "dominio": "OJV377",
+      "ejes": 2,
+      "origen": "godoy_cruz",
+      "sin_batea": true
+    }
+  },
+  "bateas": {
+    "BA09": "LLM991",
+    "BA14": "AB108XC",
+    "BA15": "AC815JC",
+    "BA20": "AE933RF",
+    "BA22": "AG878PR"
+  },
+  "bateas_de_baja": [
+    "AF378DN"
+  ],
+  "choferes": [
+    {
+      "nombre": "CHOFER EJEMPLO 1",
+      "dni": "90000001",
+      "habitual": [
+        "TR20",
+        "BA20"
+      ]
+    },
+    {
+      "nombre": "CHOFER EJEMPLO 2",
+      "dni": "90000002"
+    },
+    {
+      "nombre": "CHOFER EJEMPLO 3",
+      "dni": "90000003"
+    },
+    {
+      "nombre": "CHOFER EJEMPLO 4",
+      "dni": "90000004"
+    },
+    {
+      "nombre": "CHOFER EJEMPLO 5",
+      "dni": "90000005"
+    },
+    {
+      "nombre": "CHOFER EJEMPLO 6",
+      "dni": "90000006"
+    },
+    {
+      "nombre": "CHOFER EJEMPLO 7",
+      "dni": "90000007"
+    }
+  ],
+  "lugares": {
+    "lujan": {
+      "nombre": "la ripiera (Luján)",
+      "alias": [
+        "ripiera",
+        "lujan",
+        "lujan de cuyo"
+      ],
+      "buscar": [
+        "RN7 KM 1072",
+        "RN 7 KM 1072",
+        "RN7 KM1072"
+      ]
+    },
+    "godoy_cruz": {
+      "nombre": "Godoy Cruz (planta)",
+      "alias": [
+        "godoy cruz",
+        "godoy",
+        "planta",
+        "reta"
+      ],
+      "buscar": [
+        "PRIMITIVO DE LA RETA"
+      ]
+    },
+    "tunuyan": {
+      "nombre": "Tunuyán",
+      "alias": [
+        "tunuyan"
+      ],
+      "buscar": [
+        "RN40 KM78",
+        "RN40 KM 78",
+        "RN 40 KM 78",
+        "TUNUYAN"
+      ]
+    },
+    "san_martin": {
+      "nombre": "San Martín",
+      "alias": [
+        "san martin"
+      ],
+      "buscar": [
+        "RN7 LATERAL SUR",
+        "SAN MARTIN"
+      ]
+    },
+    "san_juan": {
+      "nombre": "San Juan (Chimbas)",
+      "alias": [
+        "san juan",
+        "chimbas"
+      ],
+      "buscar": [
+        "BOLIVAR NORTE 1601",
+        "CHIMBAS"
+      ]
+    }
+  }
+}

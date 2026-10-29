@@ -1,0 +1,16 @@
+# Mapa del código
+
+| Archivo | Qué hace |
+|---|---|
+| `bot/__main__.py` | Entrada: `python -m bot` (una pasada, Actions), `--continuo` (PC), `--red` (prueba de red) |
+| `bot/flujo.py` | Estado persistente y lógica: altas, pedidos, confirmación del conjunto, consultas al admin, emisión |
+| `bot/pedidos.py` | Interpreta el texto del chofer (destino, origen, TR/BA, patentes, Frettes) y la regla de pesos |
+| `bot/guia.py` | Busca guías anteriores para copiar, arma la guía nueva, la valida y arma el resumen |
+| `bot/sistema.py` | Cliente de la API del sistema de guías (login, listar, crear, camiones, cargas) |
+| `bot/telegram.py` | Cliente mínimo de la Bot API de Telegram |
+| `datos/flota.json` | Flota real (fuera de git; secreto `FLOTA_JSON`) |
+| `datos/flota.ejemplo.json` | Misma estructura con DNIs inventados (tests) |
+| `.github/workflows/bot.yml` | Corre el bot cada 15 min y guarda el estado en la rama `estado` |
+| `.github/workflows/tests.yml` | Tests en cada PR |
+| `arrancar-pc.ps1` | Corre el bot en la PC escuchando sin pausa |
+| `tests/test_bot.py` | Tests del intérprete, del armado de guías y del flujo completo con dobles |

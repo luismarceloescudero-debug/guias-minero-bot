@@ -1,0 +1,109 @@
+"""Interpreta pedidos informales de choferes ("guía de ripiera a godoy cruz TR21 BA15")."""
+import json
+import os
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+
+RUTA_FLOTA = Path(__file__).resolve().parent.parent / "datos" / "flota.json"
+RE_PATENTE = re.compile(r"^(?:[A-Z]{3}[0-9]{3}|[A-Z]{2}[0-9]{3}[A-Z]{2})$")
+
+
+def normalizar(texto):
+    """Minúsculas, sin tildes ni signos, espacios simples."""
+    t = unicodedata.normalize("NFKD", texto or "")
+    t = "".join(c for c in t if not unicodedata.combining(c)).lower()
+    t = re.sub(r"[^a-z0-9ñ ]+", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def cargar_flota(ruta=None):
+    """La flota real tiene DNIs: viene del secreto FLOTA_JSON o de datos/flota.json (fuera de git)."""
+    if ruta is None and os.environ.get("FLOTA_JSON", "").strip():
+        return json.loads(os.environ["FLOTA_JSON"])
+    with open(ruta or RUTA_FLOTA, encoding="utf-8") as f:
+        return json.load(f)
+
+
+@dataclass
+class Pedido:
+    destino: str = None        # clave de lugares (ej. "san_martin")
+    origen: str = None         # clave de lugares; None = por defecto del vehículo
+    tractor: str = None        # interno (ej. "TR21")
+    batea: str = None          # interno (ej. "BA15")
+    sin_batea: bool = False    # VL11: volcador chico, sin batea
+    frettes: bool = False
+    avisos: list = field(default_factory=list)
+
+    @property
+    def conjunto_explicito(self):
+        return self.tractor is not None and (self.batea is not None or self.sin_batea)
+
+
+def _interno(prefijo, numero):
+    return f"{prefijo}{int(numero):02d}"
+
+
+def interpretar(texto, flota):
+    """Devuelve un Pedido, o None si el texto no parece un pedido de guía."""
+    t = normalizar(texto)
+    p = Pedido()
+
+    if re.search(r"\bfret+e?s\b", t):
+        p.frettes = True
+
+    # Internos: "tr21", "tr 21", "tractor 21", "ba09", "batea 9", "vl11"
+    for m in re.finditer(r"\b(tr|tractor)\s*(\d{1,2})\b", t):
+        p.tractor = _interno("TR", m.group(2))
+    for m in re.finditer(r"\b(vl)\s*(\d{1,2})\b", t):
+        p.tractor = _interno("VL", m.group(2))
+    for m in re.finditer(r"\b(ba|batea)\s*(\d{1,2})\b", t):
+        p.batea = _interno("BA", m.group(2))
+
+    # Patentes escritas directo (ej. "AD291BF")
+    por_dominio_tr = {v["dominio"]: k for k, v in flota["tractores"].items()}
+    por_dominio_ba = {v: k for k, v in flota["bateas"].items()}
+    for palabra in t.upper().split():
+        if palabra in por_dominio_tr and p.tractor is None:
+            p.tractor = por_dominio_tr[palabra]
+        elif palabra in por_dominio_ba and p.batea is None:
+            p.batea = por_dominio_ba[palabra]
+        elif palabra in flota.get("bateas_de_baja", []):
+            p.avisos.append(f"La batea {palabra} está dada de baja.")
+
+    if p.tractor and flota["tractores"].get(p.tractor, {}).get("sin_batea"):
+        p.sin_batea = True
+
+    # Lugares: el que sigue a "de/desde" es origen; a "a/hasta/para", destino.
+    encontrados = []
+    for clave, lugar in flota["lugares"].items():
+        for alias in sorted(lugar["alias"], key=len, reverse=True):
+            for m in re.finditer(rf"\b{re.escape(alias)}\b", t):
+                encontrados.append((m.start(), m.end(), clave))
+    encontrados.sort()
+    usados = []
+    for ini, fin, clave in encontrados:
+        if any(ini < f and fin > i for i, f, _ in usados):
+            continue  # "lujan de cuyo" ya cubre "lujan"
+        usados.append((ini, fin, clave))
+        previa = t[:ini].split()[-1:] or [""]
+        if previa[0] in ("de", "desde", "del"):
+            p.origen = clave
+        else:
+            p.destino = clave
+
+    es_pedido = bool(re.search(r"\bguia", t)) or p.destino or p.tractor or p.frettes
+    return p if es_pedido else None
+
+
+def chofer_por_dni(flota, dni):
+    dni = re.sub(r"\D", "", str(dni))
+    return next((c for c in flota["choferes"] if c["dni"] == dni), None)
+
+
+def pesos(flota, ejes):
+    regla = flota["pesos_por_ejes"].get(str(ejes))
+    if not regla:
+        return None
+    return {"tara": regla["tara"], "neto": regla["neto"], "bruto": regla["tara"] + regla["neto"]}

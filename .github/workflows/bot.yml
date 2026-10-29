@@ -1,0 +1,64 @@
+name: bot
+
+on:
+  schedule:
+    # Cada 15 min, lunes a sábado, 7:00 a 19:45 hora argentina (UTC-3).
+    # ~1350 min/mes: entra en los 2000 gratis de un repo privado.
+    - cron: "*/15 10-22 * * 1-6"
+  workflow_dispatch:
+    inputs:
+      solo_red:
+        description: "Solo probar si el sitio de guías responde desde GitHub"
+        type: boolean
+        default: false
+
+concurrency:
+  group: bot
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  correr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Probar red
+        if: ${{ inputs.solo_red }}
+        run: python3 -m bot --red
+
+      - name: Traer estado
+        if: ${{ !inputs.solo_red }}
+        run: |
+          mkdir -p estado
+          if git fetch -q origin estado 2>/dev/null; then
+            git show FETCH_HEAD:estado.json > estado/estado.json
+          fi
+
+      - name: Procesar Telegram
+        if: ${{ !inputs.solo_red }}
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
+          GUIAS_EMAIL: ${{ secrets.GUIAS_EMAIL }}
+          GUIAS_PASSWORD: ${{ secrets.GUIAS_PASSWORD }}
+          FLOTA_JSON: ${{ secrets.FLOTA_JSON }}
+          EMITIR: ${{ vars.EMITIR }}
+          MAX_GUIAS_DIA: ${{ vars.MAX_GUIAS_DIA }}
+        run: python3 -m bot
+
+      - name: Guardar estado
+        if: ${{ always() && !inputs.solo_red && hashFiles('estado/estado.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          d=$(mktemp -d)
+          cp estado/estado.json "$d/"
+          cd "$d"
+          git init -q -b estado
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com add estado.json
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "estado $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" estado
