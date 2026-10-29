@@ -10,7 +10,7 @@
     },
     "2": {
       "tara": 7,
-      "neto": 8
+      "neto": 7
     }
   },
   "tractores": {
@@ -59,7 +59,9 @@
     "TR34": {
       "dominio": "AH338BX",
       "ejes": 6,
-      "origen": "lujan"
+      "origen": "lujan",
+      "batea": "BA15",
+      "chofer": "90000008"
     },
     "TR35": {
       "dominio": "AH380RB",
@@ -114,6 +116,18 @@
     {
       "nombre": "CHOFER EJEMPLO 7",
       "dni": "90000007"
+    },
+    {
+      "nombre": "CHOFER EJEMPLO 8",
+      "dni": "90000008"
+    },
+    {
+      "nombre": "CHOFER EJEMPLO 9",
+      "dni": "90000009"
+    },
+    {
+      "nombre": "CHOFER EJEMPLO 10",
+      "dni": "90000010"
     }
   ],
   "lugares": {
