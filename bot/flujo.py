@@ -580,7 +580,7 @@ class Bot:
         try:
             guia_id = self.sistema.crear(g)
         except ErrorSistema as e:
-            p["estado"] = "revisar"
+            p["estado"], p["motivo"] = "revisar", f"crear: {e}"[:500]
             self.estado.guardar()
             self.tg.enviar(self.admin, f"❌ Falló al guardar la guía de {p['nombre']}: {e}\n"
                            "Fijate en el sistema si se creó igual; no la reintento.")
@@ -624,7 +624,7 @@ class Bot:
                 gid = self.sistema.crear(g)
                 self.estado.d["guia_ensayo"] = gid
         except ErrorSistema as e:
-            p["estado"] = "revisar"
+            p["estado"], p["motivo"] = "revisar", f"ensayo {'editar' if editar else 'crear'}: {e}"[:500]
             self.estado.guardar()
             return self.tg.enviar(p["chat"], f"❌ Ensayo: falló al {'editar' if editar else 'crear'} la guía de "
                                   f"prueba: {e}", p["msg"])
