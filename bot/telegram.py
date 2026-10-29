@@ -33,6 +33,11 @@ class Telegram:
                             reply_to_message_id=responder_a, reply_markup=markup,
                             allow_sending_without_reply=True, disable_web_page_preview=True)
 
+    def copiar(self, desde_chat, message_id, chat_id, responder_a=None):
+        """Reenvía un mensaje (texto, PDF o foto) sin el cartel de 'reenviado'."""
+        return self._llamar("copyMessage", chat_id=chat_id, from_chat_id=desde_chat, message_id=message_id,
+                            reply_to_message_id=responder_a, allow_sending_without_reply=True)
+
     def responder_boton(self, callback_id, texto=None):
         return self._llamar("answerCallbackQuery", callback_query_id=callback_id, text=texto)
 

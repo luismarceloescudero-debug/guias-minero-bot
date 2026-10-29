@@ -1,5 +1,6 @@
 """Flujo del bot: alta de choferes, pedidos, confirmación del conjunto y emisión."""
 import json
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -49,8 +50,12 @@ class Bot:
     def procesar(self, update):
         if "callback_query" in update:
             self._boton(update["callback_query"])
-        elif "message" in update and update["message"].get("text"):
-            self._mensaje(update["message"])
+        elif "message" in update:
+            m = update["message"]
+            if self._frettes_id() == m["from"]["id"] and not (m.get("text") or "").startswith("/"):
+                return self._de_frettes(m)
+            if m.get("text"):
+                self._mensaje(m)
 
     def revisar_colgados(self):
         """Pedidos que quedaron 'emitiendo' (la corrida se cortó en el POST) o vencidos."""
@@ -59,7 +64,7 @@ class Bot:
                 p["estado"] = "revisar"
                 self.tg.enviar(self.admin, f"⚠️ El pedido de {p['nombre']} ({p['texto']!r}) se cortó "
                                "mientras se guardaba. Fijate en el sistema si la guía se creó; no lo reintento.")
-            elif p["estado"] in ESPERANDO and p["creado"][:10] < hoy_art():
+            elif p["estado"] in ESPERANDO + ("frettes",) and p["creado"][:10] < hoy_art():
                 p["estado"] = "vencido"
         self.estado.guardar()
 
@@ -217,16 +222,6 @@ class Bot:
         chat, msg = p["chat"], p["msg"]
         nombre = chofer["nombre"].split()[0].title()
 
-        if p["frettes"]:
-            p["estado"] = "frettes"
-            c = self._conjunto(p)
-            datos = (f"{c['tractor']} ({c['tractor_dominio']}) – {c['batea'] or '-'} ({c['batea_dominio'] or '-'}), "
-                     f"{c['ejes']} ejes" if c else f"conjunto sin confirmar ({p['tractor'] or '?'} / {p['batea'] or '?'})")
-            destino = self._lugar(p["destino"]) if p["destino"] else "destino sin especificar"
-            self.tg.enviar(self.admin, "📋 Pedido de Frettes: la guía la hace Frettes, hay que pedírsela.\n"
-                           f"Chofer: {chofer['nombre']} (DNI {chofer['dni']})\n{datos}\nDestino: {destino}")
-            return self.tg.enviar(chat, "Es retiro de Frettes: la guía la hace Frettes. Ya le pasé los datos a Marcelo.", msg)
-
         if not p["destino"]:
             p["estado"] = "esperando_destino"
             return self.tg.enviar(chat, f"Hola {nombre}! ¿A qué destino vas? (San Martín, Tunuyán, Godoy Cruz, San Juan…)", msg)
@@ -237,8 +232,9 @@ class Bot:
                 p["tractor"], p["batea"] = habitual[0], (habitual[1] if len(habitual) > 1 else None)
             c = self._conjunto(p)
             if c:
-                origen = self._lugar(p["origen"] or c["origen_defecto"])
-                con = f"{c['tractor']} con {c['batea']}" if c["batea"] else c["tractor"]
+                origen = ("la cantera de Frettes" if p["frettes"]
+                          else self._lugar(p["origen"] or c["origen_defecto"]))
+                con =f"{c['tractor']} con {c['batea']}" if c["batea"] else c["tractor"]
                 p["estado"] = "confirmar_conjunto"
                 return self.tg.enviar(chat, f"Hola {nombre}! ¿Confirmás {con}, de {origen} a {self._lugar(p['destino'])}?",
                                       msg, botones=[[("✅ Sí", f"si:{p['clave']}"), ("✏️ Otro", f"otro:{p['clave']}")]])
@@ -250,7 +246,62 @@ class Bot:
             p["estado"] = "esperando_conjunto"
             return self.tg.enviar(chat, f"No encuentro el conjunto {p['tractor'] or '?'} / {p['batea'] or '?'} en la "
                                   "lista de la flota. Mandame el tractor y la batea, ej: TR21 BA15", msg)
+        if p["frettes"]:
+            return self._pedir_a_frettes(p, chofer, c)
         return self._emitir(p, chofer)
+
+    # ---------- Frettes: la guía la hace Frettes, el bot se la pide ----------
+
+    def _frettes_id(self):
+        valor = (self.flota.get("frettes") or {}).get("telegram_id")
+        return int(valor) if valor else None
+
+    def _pedir_a_frettes(self, p, chofer, c):
+        """Arma el pedido en el formato de siempre y se lo manda a Frettes (Telegram y/o link de WhatsApp)."""
+        p["estado"] = "frettes"
+        linea = " - ".join([c["tractor_dominio"], c["batea_dominio"] or "SIN BATEA", f"{c['ejes']} EJES",
+                            chofer["nombre"].upper(), chofer["dni"], self._lugar(p["destino"]).upper()])
+        texto = f"Hola, buen día! Somos Hormiserv. Necesitamos guía para retirar de su cantera:\n{linea}\nGracias!"
+        cfg = self.flota.get("frettes") or {}
+        por_telegram = False
+        if self._frettes_id():
+            try:
+                enviado = self.tg.enviar(self._frettes_id(), texto + "\n\n(Respondé a este mensaje con la guía "
+                                         "y se la paso al chofer.)")
+                p["frettes_msg"] = (enviado or {}).get("message_id")
+                por_telegram = True
+            except RuntimeError as e:
+                self.tg.enviar(self.admin, f"⚠️ No pude escribirle a Frettes por Telegram: {e}")
+        numero = "".join(ch for ch in str(cfg.get("whatsapp") or "") if ch.isdigit())
+        whatsapp = f"https://wa.me/{numero}?text={urllib.parse.quote(texto)}" if numero else None
+
+        if por_telegram:
+            al_chofer = "Ya se la pedí a Frettes; te reenvío la guía cuando contesten."
+        elif whatsapp:
+            al_chofer = f"Tocá este link y mandale el mensaje a Frettes por WhatsApp (ya está escrito):\n{whatsapp}"
+        else:
+            al_chofer = "Le pasé los datos a Marcelo para que se la pida."
+        self.tg.enviar(p["chat"], f"Es retiro de Frettes: la guía la hace Frettes. {al_chofer}", p["msg"])
+        donde = ("Se lo mandé a Frettes por Telegram." if por_telegram
+                 else "Frettes no está en Telegram: hay que mandárselo." if not whatsapp
+                 else "Le pasé al chofer el link de WhatsApp.")
+        extra = f"\nWhatsApp: {whatsapp}" if whatsapp else ""
+        self.tg.enviar(self.admin, f"📋 Pedido de Frettes de {p['nombre']}\n{linea}\n{donde}{extra}")
+
+    def _de_frettes(self, m):
+        """Lo que manda Frettes (link, PDF o foto de la guía) se le reenvía al chofer del pedido."""
+        abiertos = [p for p in self.estado.d["pedidos"].values() if p["estado"] == "frettes"]
+        ref = (m.get("reply_to_message") or {}).get("message_id")
+        p = next((x for x in abiertos if ref and x.get("frettes_msg") == ref), None)
+        if p is None and len(abiertos) == 1:
+            p = abiertos[0]
+        if p is None:
+            return self.tg.enviar(m["chat"]["id"], "Gracias! Para saber de qué chofer es, respondé (deslizá) "
+                                  "sobre el mensaje del pedido." if abiertos else "No tengo pedidos pendientes para Frettes.")
+        self.tg.copiar(m["chat"]["id"], m["message_id"], p["chat"], responder_a=p["msg"])
+        self.tg.copiar(m["chat"]["id"], m["message_id"], self.admin)
+        p["estado"] = "frettes_respondido"
+        self.tg.enviar(m["chat"]["id"], f"Gracias! Se la pasé a {p['nombre'].title()}.")
 
     def _consultar(self, p, motivo, detalle=""):
         p["estado"] = "consultar_admin"

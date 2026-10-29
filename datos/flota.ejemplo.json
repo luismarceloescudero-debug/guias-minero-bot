@@ -164,5 +164,10 @@
         "CHIMBAS"
       ]
     }
+  },
+  "frettes": {
+    "telegram_id": null,
+    "whatsapp": "",
+    "nota": "telegram_id: Frettes le manda /id al bot. whatsapp: con codigo de pais, ej 5492615551234"
   }
 }

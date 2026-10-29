@@ -3,7 +3,7 @@
 | Archivo | Qué hace |
 |---|---|
 | `bot/__main__.py` | Entrada: `python -m bot` (una pasada, Actions), `--continuo` (PC), `--red` (prueba de red) |
-| `bot/flujo.py` | Estado persistente y lógica: altas, pedidos, confirmación del conjunto, consultas al admin, emisión |
+| `bot/flujo.py` | Estado persistente y lógica: altas, pedidos, confirmación del conjunto, consultas al admin, emisión, pedido a Frettes y reenvío de su respuesta |
 | `bot/pedidos.py` | Interpreta el texto del chofer (destino, origen, TR/BA, patentes, Frettes) y la regla de pesos |
 | `bot/guia.py` | Busca guías anteriores para copiar, arma la guía nueva, la valida y arma el resumen |
 | `bot/sistema.py` | Cliente de la API del sistema de guías (login, listar, crear, camiones, cargas) |

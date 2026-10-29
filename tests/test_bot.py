@@ -39,9 +39,14 @@ CARGAS = [{"nEjes": 5, "carga": 30}, {"nEjes": 6, "carga": 32}, {"nEjes": 2, "ca
 class FakeTG:
     def __init__(self):
         self.enviados = []
+        self.copiados = []
 
     def enviar(self, chat_id, texto, responder_a=None, botones=None):
         self.enviados.append({"chat": chat_id, "texto": texto, "botones": botones})
+        return {"message_id": 500 + len(self.enviados)}
+
+    def copiar(self, desde_chat, message_id, chat_id, responder_a=None):
+        self.copiados.append((desde_chat, message_id, chat_id, responder_a))
 
     def responder_boton(self, *a, **k):
         pass
@@ -182,7 +187,33 @@ class TestFlujo(unittest.TestCase):
         self.alta()
         self.bot.procesar(msg(CHOFER, "guia de fretes a Tunuyan TR 14 batea 09"))
         self.assertEqual(self.sis.creadas, [])
-        self.assertIn("Frettes", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertIn("LEE010 - LLM991 - 5 EJES - CHOFER EJEMPLO 1 - 90000001 - TUNUYÁN", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertIn("Marcelo", self.tg.a(CHOFER)[-1]["texto"])  # sin contacto de Frettes cargado
+
+    def test_frettes_confirma_conjunto_y_manda_link_whatsapp(self):
+        self.bot.flota = dict(FLOTA, frettes={"telegram_id": None, "whatsapp": "+54 9 261 555-1234"})
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "voy a buscar de fretes a tunuyan", 8))
+        pregunta = self.tg.a(CHOFER)[-1]["texto"]
+        self.assertIn("cantera de Frettes", pregunta)
+        self.bot.procesar(boton(CHOFER, f"si:{CHOFER}:8"))
+        al_chofer = self.tg.a(CHOFER)[-1]["texto"]
+        self.assertIn("https://wa.me/5492615551234?text=", al_chofer)
+        self.assertIn("AD031FG%20-%20AE933RF", al_chofer)
+        self.assertEqual(self.sis.creadas, [])
+
+    def test_frettes_por_telegram_y_respuesta_al_chofer(self):
+        FRETTES = 3000
+        self.bot.flota = dict(FLOTA, frettes={"telegram_id": FRETTES, "whatsapp": ""})
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia de fretes a tunuyan TR14 BA09", 9))
+        self.assertIn("LEE010 - LLM991", self.tg.a(FRETTES)[-1]["texto"])
+        pedido = self.estado.d["pedidos"][f"{CHOFER}:9"]
+        respuesta = msg(FRETTES, "https://transporteminero.mendoza.gov.ar/guiadownload/abc", 40)
+        respuesta["message"]["reply_to_message"] = {"message_id": pedido["frettes_msg"]}
+        self.bot.procesar(respuesta)
+        self.assertIn((FRETTES, 40, CHOFER, 9), self.tg.copiados)
+        self.assertEqual(pedido["estado"], "frettes_respondido")
 
     def test_destino_sin_guia_previa_va_a_mano(self):
         self.alta("90000003")
