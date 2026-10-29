@@ -100,6 +100,38 @@ def interpretar(texto, flota):
     return p if es_pedido else None
 
 
+PALABRAS_GENERICAS = {"sociedad", "anonima", "responsabilidad", "limitada", "hnos", "hermanos", "cantera",
+                      "canteras", "ripiera", "aridos", "mendoza", "srl", "sas", "sa", "sh", "sociedades", "comercial",
+                      "industrial", "minera", "construcciones", "servicios"}
+
+
+def leer_identificacion(texto):
+    """'/alta 30-71234567-1 FRETTES S.A.' → ('30712345671', 'FRETTES S.A.'). El número va primero."""
+    m = re.match(r"\s*([\d][\d .\-]*\d|\d)\s*(.*)$", texto or "", re.S)
+    if not m:
+        return "", (texto or "").strip()
+    return re.sub(r"\D", "", m.group(1)), m.group(2).strip()
+
+
+def cuit_valido(numero):
+    """Dígito verificador de CUIT/CUIL (módulo 11)."""
+    if not re.fullmatch(r"\d{11}", numero or ""):
+        return False
+    pesos = (5, 4, 3, 2, 7, 6, 5, 4, 3, 2)
+    resto = sum(int(d) * p for d, p in zip(numero, pesos)) % 11
+    dv = {0: 0, 1: 9}.get(resto, 11 - resto)
+    return dv == int(numero[10])
+
+
+def formatear_cuit(numero):
+    return f"{numero[:2]}-{numero[2:10]}-{numero[10:]}"
+
+
+def alias_de_razon_social(razon_social):
+    """Palabras con que un chofer nombraría a la cantera ('FRETTES S.A.' → ['frettes'])."""
+    return [w for w in normalizar(razon_social).split() if len(w) >= 4 and w not in PALABRAS_GENERICAS]
+
+
 def chofer_por_dni(flota, dni):
     dni = re.sub(r"\D", "", str(dni))
     return next((c for c in flota["choferes"] if c["dni"] == dni), None)
