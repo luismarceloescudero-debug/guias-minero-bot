@@ -41,7 +41,8 @@ grupos, pedidos) se guarda en la rama `estado`. `arrancar-pc.ps1` existe solo co
      después `guía de Frettes a Tunuyán TR14 BA09`,
      respondé sobre el pedido que te llega con un link cualquiera y mirá cómo vuelve al "chofer".
 6. **Pasar a emitir**: con las guías de prueba bien, Settings → Variables → `EMITIR` = `1`.
-   - **Ensayo con el sistema real** (`ENSAYO` = `1`): la primera prueba crea **una** guía con el
+   - **Ensayo** (`ENSAYO` = `1`) **no funciona**: el sistema no deja editar guías (HTTP 403). Dejarlo en `0`.
+     Lo que hacía: la primera prueba crea **una** guía con el
      movimiento diferido `ENSAYO_DIFERIDO_MIN` minutos (60 por defecto) y las siguientes **editan esa
      misma guía** (la web deja editar hasta 5 h después del movimiento). No suma al tope diario.
      Al terminar: `ENSAYO` = `0`.

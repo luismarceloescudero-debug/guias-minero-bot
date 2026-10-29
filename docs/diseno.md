@@ -82,7 +82,13 @@ copia): camión, ejes, conductor, origen, destino, tara, neto, bruto, fecha y ho
 `estado/estado.json`: offset de Telegram, choferes dados de alta, pedidos pendientes y emitidos.
 En Actions se guarda en la rama `estado` al final de cada corrida.
 
-## Ensayo (idea de Marcelo, 29/10/2026)
+## Ensayo (idea de Marcelo, 29/10/2026) — NO SIRVE
+
+> Probado el 29/10: el sistema rechaza editar guías por la API con HTTP 403 *"La edición de guías está
+> deshabilitada por definición de negocio."* La primera prueba creó una guía real con el movimiento
+> diferido (6ae3bd2b4550e53821296dee, Torres, TR21–BA15 → Tunuyán, 19:39) y la segunda no pudo editarla.
+> `ENSAYO` queda en `0`. El código queda por si el sistema vuelve a permitirlo; las pruebas reales son
+> guías reales de viajes reales.
 
 Para probar contra el sistema real sin dejar una guía por prueba: con `ENSAYO=1` la primera prueba crea
 una guía con el movimiento diferido (`ENSAYO_DIFERIDO_MIN`, 60 por defecto) y las siguientes la editan
