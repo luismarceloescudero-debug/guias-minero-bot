@@ -137,6 +137,32 @@ class TestGuia(unittest.TestCase):
         self.assertEqual(g["precinto"], "")
         self.assertEqual(G.validar(g, FLOTA, c, chofer), [])
 
+    def test_corrige_departamento_arrastrado_de_la_copia(self):
+        # Caso real 29/10: la última guía a San Martín tenía departamento "Godoy Cruz"
+        mala = guia_previa("AF878MF", "LLM991", "RN7 KM 1072", "RN7 LATERAL SUR KM1002, 5, M5570 SAN MARTIN, MENDOZA.",
+                           "Godoy Cruz", provinciaDestino="Mendoza")
+        c = {"tractor": "TR20", "tractor_dominio": "AD031FG", "ejes": 5, "batea": "BA20",
+             "batea_dominio": "AE933RF", "origen_defecto": "lujan"}
+        lugar = FLOTA["lugares"]["san_martin"]
+        base, go, gd = G.buscar_plantillas([mala], FLOTA, c, "lujan", "san_martin")
+        self.assertIs(gd, mala)
+        chofer = {"nombre": "Chofer Prueba", "dni": "90000003"}
+        g = G.armar(base, go, gd, c, chofer, FLOTA, CARGAS, CAMIONES, lugar_destino=lugar)
+        self.assertEqual((g["depto"], g["localidadDestino"], g["provinciaDestino"]),
+                         ("San Martín", "San Martín", "Mendoza"))
+        self.assertEqual(G.validar(g, FLOTA, c, chofer, lugar_destino=lugar), [])
+        g["depto"] = "Godoy Cruz"
+        self.assertTrue(any("departamento" in e for e in G.validar(g, FLOTA, c, chofer, lugar_destino=lugar)))
+
+    def test_prefiere_plantilla_con_departamento_correcto(self):
+        mala = guia_previa("AF878MF", "LLM991", "RN7 KM 1072", "RN7 LATERAL SUR KM1002", "Godoy Cruz",
+                           createdAt="2026-10-29T15:00:00.000Z")
+        buena = guia_previa("AD291BF", "AC815JC", "RN7 KM 1072", "RN7 LATERAL SUR KM1002", "San Martín",
+                            createdAt="2026-10-20T15:00:00.000Z")
+        c = {"tractor": "TR20", "tractor_dominio": "AD031FG"}
+        _, _, gd = G.buscar_plantillas([mala, buena], FLOTA, c, "lujan", "san_martin")
+        self.assertIs(gd, buena)
+
     def test_detecta_pesos_mal(self):
         c = {"tractor": "TR21", "tractor_dominio": "AD291BF", "ejes": 6, "batea": "BA15",
              "batea_dominio": "AC815JC"}

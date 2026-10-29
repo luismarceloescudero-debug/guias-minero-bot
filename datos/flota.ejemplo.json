@@ -117,7 +117,9 @@
         "RN7 KM 1072",
         "RN 7 KM 1072",
         "RN7 KM1072"
-      ]
+      ],
+      "provincia": "Mendoza",
+      "depto": "Luján de Cuyo"
     },
     "godoy_cruz": {
       "nombre": "Godoy Cruz (planta)",
@@ -129,7 +131,9 @@
       ],
       "buscar": [
         "PRIMITIVO DE LA RETA"
-      ]
+      ],
+      "provincia": "Mendoza",
+      "depto": "Godoy Cruz"
     },
     "tunuyan": {
       "nombre": "Tunuyán",
@@ -141,7 +145,9 @@
         "RN40 KM 78",
         "RN 40 KM 78",
         "TUNUYAN"
-      ]
+      ],
+      "provincia": "Mendoza",
+      "depto": "Tunuyán"
     },
     "san_martin": {
       "nombre": "San Martín",
@@ -151,7 +157,9 @@
       "buscar": [
         "RN7 LATERAL SUR",
         "SAN MARTIN"
-      ]
+      ],
+      "provincia": "Mendoza",
+      "depto": "San Martín"
     },
     "san_juan": {
       "nombre": "San Juan (Chimbas)",
@@ -162,7 +170,9 @@
       "buscar": [
         "BOLIVAR NORTE 1601",
         "CHIMBAS"
-      ]
+      ],
+      "provincia": "San Juan",
+      "depto": ""
     }
   },
   "canteras": {

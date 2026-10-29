@@ -27,8 +27,11 @@ def buscar_plantillas(guias, flota, conjunto, origen, destino):
     base = ultima(guias, lambda g: g.get("dominio") == dominio) or ultima(guias, lambda g: True)
     lugar_o, lugar_d = flota["lugares"][origen], flota["lugares"][destino]
     g_origen = ultima(guias, lambda g: coincide_lugar(g, lugar_o, ("origen", "direccionOrigen")))
-    g_destino = ultima(guias, lambda g: coincide_lugar(
-        g, lugar_d, ("destino", "localidadDestino", "depto", "provinciaDestino")))
+    def a_destino(g):
+        return coincide_lugar(g, lugar_d, ("destino", "localidadDestino"))
+    # Mejor una guía a ese destino que ya tenga bien el departamento; si no hay, cualquiera (se corrige al armar)
+    g_destino = (ultima(guias, lambda g: a_destino(g) and normalizar(g.get("depto")) == normalizar(lugar_d.get("depto")))
+                 or ultima(guias, a_destino))
     return base, g_origen, g_destino
 
 
@@ -46,7 +49,7 @@ def carga_maxima(cargas, ejes):
     return next((c.get("carga") for c in cargas if str(c.get("nEjes")) == str(ejes)), None)
 
 
-def armar(base, g_origen, g_destino, conjunto, chofer, flota, cargas, camiones, ahora=None):
+def armar(base, g_origen, g_destino, conjunto, chofer, flota, cargas, camiones, ahora=None, lugar_destino=None):
     ahora = ahora or datetime.now(timezone.utc)
     p = pesos(flota, conjunto["ejes"])
     g = copy.deepcopy(base)
@@ -72,6 +75,14 @@ def armar(base, g_origen, g_destino, conjunto, chofer, flota, cargas, camiones, 
     for k in CAMPOS_DESTINO:
         if k in g_destino:
             g[k] = copy.deepcopy(g_destino[k])
+    if lugar_destino and lugar_destino.get("depto"):
+        # Provincia y departamento salen del destino pedido, nunca de la copia: hay guías viejas
+        # a San Martín con departamento "Godoy Cruz" por arrastrar datos de copia en copia.
+        copiado = g.get("depto")
+        g["provinciaDestino"] = lugar_destino["provincia"]
+        g["depto"] = lugar_destino["depto"]
+        if copiado and normalizar(g.get("localidadDestino")) == normalizar(copiado) != normalizar(g["depto"]):
+            g["localidadDestino"] = g["depto"]  # la localidad venía con el mismo error
 
     g["tara"] = p["tara"]
     g["pesoNeto"] = p["neto"]
@@ -85,10 +96,17 @@ def armar(base, g_origen, g_destino, conjunto, chofer, flota, cargas, camiones, 
     return g
 
 
-def validar(g, flota, conjunto, chofer, ahora=None):
+def validar(g, flota, conjunto, chofer, ahora=None, lugar_destino=None):
     """Lista de errores; vacía si la guía se puede emitir."""
     ahora = ahora or datetime.now(timezone.utc)
     errores = []
+    if lugar_destino:
+        if lugar_destino.get("provincia") and normalizar(g.get("provinciaDestino")) != normalizar(lugar_destino["provincia"]):
+            errores.append(f"La provincia de destino ({g.get('provinciaDestino')}) no es {lugar_destino['provincia']}.")
+        if lugar_destino.get("depto") and normalizar(g.get("depto")) != normalizar(lugar_destino["depto"]):
+            errores.append(f"El departamento de destino ({g.get('depto')}) no es {lugar_destino['depto']}.")
+        if not coincide_lugar(g, lugar_destino, ("destino", "localidadDestino")):
+            errores.append(f"La dirección de destino ({g.get('destino')}) no corresponde a {lugar_destino['nombre']}.")
     p = pesos(flota, conjunto["ejes"])
     if p is None:
         errores.append(f"No hay regla de pesos para {conjunto['ejes']} ejes.")
@@ -127,6 +145,8 @@ def resumen(g, conjunto, origen_nombre, destino_nombre):
         f"Ejes: {g.get('cantidadEjes')} · Tara {g.get('tara')} · Neto {g.get('pesoNeto')} · Bruto {g.get('peso')} tn\n"
         f"{origen_nombre} → {destino_nombre}\n"
         f"Origen: {g.get('direccionOrigen') or g.get('origen')}\n"
-        f"Destino: {g.get('destino')}, {g.get('depto')}, {g.get('provinciaDestino')}\n"
+        f"Destino: {g.get('destino')}\n"
+        f"Departamento: {g.get('depto') or '-'} · Localidad: {g.get('localidadDestino') or '-'} · "
+        f"Provincia: {g.get('provinciaDestino')}\n"
         f"Fecha: hoy {g.get('horaMovimiento')}"
     )

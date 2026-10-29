@@ -493,8 +493,9 @@ class Bot:
 
         previa = G.ultima(guias, lambda g: g.get("dni") == chofer["dni"] and g.get("nombreApellido"))
         chofer = dict(chofer, nombre=previa["nombreApellido"] if previa else chofer["nombre"])
-        g = G.armar(base, g_origen, g_destino, c, chofer, self.flota, cargas, camiones)
-        errores = G.validar(g, self.flota, c, chofer)
+        lugar_d = self.flota["lugares"][p["destino"]]
+        g = G.armar(base, g_origen, g_destino, c, chofer, self.flota, cargas, camiones, lugar_destino=lugar_d)
+        errores = G.validar(g, self.flota, c, chofer, lugar_destino=lugar_d)
         texto = G.resumen(g, c, self._lugar(origen), self._lugar(p["destino"]))
         if p["avisos"]:
             texto += "\n⚠️ " + " ".join(p["avisos"])
