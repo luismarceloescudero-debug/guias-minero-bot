@@ -398,6 +398,7 @@ class TestFlujo(unittest.TestCase):
         pregunta = self.tg.a(CHOFER)[-1]
         self.assertIn("Chofer: CHOFER EJEMPLO 3 (DNI 90000003)", pregunta["texto"])
         self.assertIn("suele ir con Chofer Ejemplo 1", pregunta["texto"])
+        self.assertTrue(pregunta["texto"].startswith("Hola X!"))  # saluda a quien escribe (first_name), no al chofer
         self.assertIn(("👤 Va Chofer Ejemplo 1", f"va90000001:{CHOFER}:60"), [b for fila in pregunta["botones"] for b in fila])
         self.bot.procesar(boton(CHOFER, f"va90000001:{CHOFER}:60"))
         self.assertEqual(self.sis.creadas[0]["dni"], "90000001")

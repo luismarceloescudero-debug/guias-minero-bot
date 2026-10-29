@@ -129,6 +129,7 @@ class Bot:
         # El chofer de la guía es el que nombra el pedido; si no nombra a nadie, el dueño de la cuenta.
         de_la_guia = chofer_por_dni(self.flota, pedido.chofer_dni) if pedido.chofer_dni else chofer
         p = {"clave": clave, "chat": chat, "msg": m["message_id"], "uid": uid, "dni_cuenta": dni,
+             "saludo": (m["from"].get("first_name") or "").split(" ")[0],  # quien escribe, no el chofer vinculado
              "dni": de_la_guia["dni"], "nombre": de_la_guia["nombre"], "texto": texto,
              "creado": datetime.now(G.ART).isoformat(),
              "destino": pedido.destino, "origen": pedido.origen, "tractor": pedido.tractor,
@@ -367,8 +368,7 @@ class Bot:
     def _avanzar(self, p):
         chat, msg = p["chat"], p["msg"]
         chofer = chofer_por_dni(self.flota, p["dni"])
-        cuenta = chofer_por_dni(self.flota, p.get("dni_cuenta") or p["dni"]) or chofer
-        hola = f"Hola {cuenta['nombre'].split()[0].title()}!"
+        hola = f"Hola {p['saludo']}!" if p.get("saludo") else "Hola!"
 
         if not p["destino"]:
             p["estado"] = "esperando_destino"
