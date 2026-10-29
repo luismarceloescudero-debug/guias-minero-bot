@@ -46,6 +46,27 @@ grupos, pedidos) se guarda en la rama `estado`. `arrancar-pc.ps1` existe solo co
      misma guía** (la web deja editar hasta 5 h después del movimiento). No suma al tope diario.
      Al terminar: `ENSAYO` = `0`.
 
+## Perfil del bot en Telegram
+
+En `@BotFather` → `/mybots` → el bot → **Edit Bot** (o los comandos sueltos):
+
+| Qué | Comando | Valor |
+|---|---|---|
+| Nombre visible | `/setname` | `Guías Hormiserv` |
+| Foto | `/setuserpic` | `docs/marca/avatar-bot.png` |
+| Descripción (la ven antes de tocar Iniciar) | `/setdescription` | Pedí acá tu guía de transporte de áridos de Hormiserv. Primero /alta con tu DNI o CUIL (canteras: CUIT y razón social). Después: guía a San Martín TR21 BA15 |
+| "Acerca de" (perfil) | `/setabouttext` | Guías de transporte minero de Hormiserv SRL. |
+| Comandos | `/setcommands` | `alta - Darte de alta (DNI o CUIL; canteras: CUIT y razón social)`<br>`id - Ver tu ID de Telegram`<br>`start - Cómo usar el bot` |
+
+Foto del grupo de choferes: `docs/marca/foto-grupo.png`. Las dos se regeneran con
+`python docs/marca/dibujar_perfil.py docs/marca/avatar-bot.png docs/marca/foto-grupo.png`.
+
+El **usuario** (`@...`) de un bot no distingue mayúsculas: `@mescudero_bot` y `@MESCUDERO_BOT` son el
+mismo y los dos funcionan en búsquedas y links (`t.me/mescudero_bot`). BotFather no ofrece cambiarlo:
+para otro usuario hay que crear un bot nuevo (`/newbot`) y cargar su token en `TELEGRAM_TOKEN`; las
+altas de choferes y canteras se conservan (están en la rama `estado`), pero cada uno tiene que tocar
+Iniciar en el bot nuevo.
+
 ## Sumar gente
 
 - **Choferes**: abren el bot, `/alta` con su DNI o CUIL, vos aprobás con un botón. El DNI tiene que
