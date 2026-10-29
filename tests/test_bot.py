@@ -181,12 +181,22 @@ class TestFlujo(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def pedir(self, uid, texto, mid=1, chat=None):
+        """Manda el pedido y, si el bot pide confirmación, toca "Sí, es así" (como haría el chofer)."""
+        u = msg(uid, texto, mid)
+        if chat:
+            u["message"]["chat"] = {"id": chat, "type": "supergroup"}
+        self.bot.procesar(u)
+        clave = f"{chat or uid}:{mid}"
+        if self.estado.d["pedidos"].get(clave, {}).get("estado") == "confirmar":
+            self.bot.procesar(boton(uid, f"si:{clave}"))
+
     def alta(self, dni="90000001"):
         self.bot.procesar(msg(CHOFER, f"/alta {dni}"))
         self.bot.procesar(boton(ADMIN, f"alta_ok:{CHOFER}"))
 
     def test_sin_alta_no_pide(self):
-        self.bot.procesar(msg(CHOFER, "guia a tunuyan TR21 BA15"))
+        self.pedir(CHOFER, "guia a tunuyan TR21 BA15")
         self.assertIn("/alta", self.tg.a(CHOFER)[-1]["texto"])
         self.assertEqual(self.sis.creadas, [])
 
@@ -194,7 +204,8 @@ class TestFlujo(unittest.TestCase):
         self.alta()
         self.bot.procesar(msg(CHOFER, "Guía a Tunuyán porfa", 5))
         pregunta = self.tg.a(CHOFER)[-1]
-        self.assertIn("TR20 con BA20", pregunta["texto"])
+        self.assertIn("TR20 (AD031FG) con BA20 (AE933RF)", pregunta["texto"])
+        self.assertIn("Chofer: CHOFER EJEMPLO 1 (DNI 90000001)", pregunta["texto"])
         self.assertEqual(self.sis.creadas, [])
         self.bot.procesar(boton(CHOFER, f"si:{CHOFER}:5"))
         self.assertEqual(len(self.sis.creadas), 1)
@@ -205,13 +216,13 @@ class TestFlujo(unittest.TestCase):
 
     def test_conjunto_explicito_emite_directo(self):
         self.alta("90000003")
-        self.bot.procesar(msg(CHOFER, "guia a san martin TR21 BA15"))
+        self.pedir(CHOFER, "guia a san martin TR21 BA15")
         self.assertEqual(len(self.sis.creadas), 1)
         self.assertEqual(self.sis.creadas[0]["cantidadEjes"], 6)
 
     def test_frettes_no_emite(self):
         self.alta()
-        self.bot.procesar(msg(CHOFER, "guia de fretes a Tunuyan TR 14 batea 09"))
+        self.pedir(CHOFER, "guia de fretes a Tunuyan TR 14 batea 09")
         self.assertEqual(self.sis.creadas, [])
         self.assertIn("LEE010 - LLM991 - 5 EJES - CHOFER EJEMPLO 1 - 90000001 - TUNUYÁN", self.tg.a(ADMIN)[-1]["texto"])
         self.assertIn("Marcelo", self.tg.a(CHOFER)[-1]["texto"])  # Frettes todavía no se conectó
@@ -240,7 +251,7 @@ class TestFlujo(unittest.TestCase):
         self.assertEqual(self.estado.d["canteras"]["frettes"]["razon_social"], "FRETTES S.A.")
 
         self.alta()
-        self.bot.procesar(msg(CHOFER, "guia de fretes a tunuyan TR14 BA09", 9))
+        self.pedir(CHOFER, "guia de fretes a tunuyan TR14 BA09", 9)
         self.assertIn("LEE010 - LLM991", self.tg.a(FRETTES)[-1]["texto"])
         pedido = self.estado.d["pedidos"][f"{CHOFER}:9"]
         respuesta = msg(FRETTES, "https://transporteminero.mendoza.gov.ar/guiadownload/abc", 40)
@@ -252,7 +263,7 @@ class TestFlujo(unittest.TestCase):
     def test_marcelo_prueba_solo_como_chofer_y_como_frettes(self):
         self.bot.procesar(msg(ADMIN, "/alta 90000001"))
         self.bot.procesar(msg(ADMIN, "/alta 30712345671 Frettes SA"))
-        self.bot.procesar(msg(ADMIN, "guia de fretes a tunuyan TR14 BA09", 11))
+        self.pedir(ADMIN, "guia de fretes a tunuyan TR14 BA09", 11)
         pedido = self.estado.d["pedidos"][f"{ADMIN}:11"]
         self.assertIn("LEE010 - LLM991", next(m["texto"] for m in self.tg.a(ADMIN) if "cantera:" in m["texto"]))
         respuesta = msg(ADMIN, "https://transporteminero.mendoza.gov.ar/guiadownload/xyz", 12)
@@ -260,7 +271,7 @@ class TestFlujo(unittest.TestCase):
         self.bot.procesar(respuesta)
         self.assertEqual(pedido["estado"], "cantera_respondio")
         # Un mensaje suelto de Marcelo sigue siendo un pedido, no una respuesta de Frettes
-        self.bot.procesar(msg(ADMIN, "guia a san martin TR21 BA15", 13))
+        self.pedir(ADMIN, "guia a san martin TR21 BA15", 13)
         self.assertEqual(len(self.sis.creadas), 1)
 
     def test_grupo(self):
@@ -280,6 +291,10 @@ class TestFlujo(unittest.TestCase):
         self.bot.procesar(en_grupo(4444, "guia a tunuyan", 24))  # sin alta
         self.assertEqual(len(self.tg.a(GRUPO)), n)  # la charla del grupo no se contesta
         self.bot.procesar(en_grupo(CHOFER, "guia a san martin TR21 BA15", 25))
+        self.assertEqual(self.sis.creadas, [])  # primero confirma en el grupo
+        self.bot.procesar(boton(4444, f"si:{GRUPO}:25"))  # otro del grupo no puede confirmar
+        self.assertEqual(self.sis.creadas, [])
+        self.bot.procesar(boton(CHOFER, f"si:{GRUPO}:25"))
         self.assertEqual(len(self.sis.creadas), 1)
         self.assertIn("guiadownload", self.tg.a(GRUPO)[-1]["texto"])
 
@@ -298,7 +313,7 @@ class TestFlujo(unittest.TestCase):
         self.assertIn("cantera nueva", self.tg.a(ADMIN)[-1]["texto"])
         self.bot.procesar(boton(ADMIN, f"cant_ok:{RIPIERA}"))
         self.alta()
-        self.bot.procesar(msg(CHOFER, "guia de la tosquera a san martin TR20 BA20", 50))
+        self.pedir(CHOFER, "guia de la tosquera a san martin TR20 BA20", 50)
         pedido_a_ripiera = self.tg.a(RIPIERA)[-1]["texto"]
         self.assertIn("AD031FG - AE933RF - 5 EJES", pedido_a_ripiera)
         self.assertIn("CUIT 30-68164173-0", pedido_a_ripiera)
@@ -308,7 +323,7 @@ class TestFlujo(unittest.TestCase):
         self.bot.procesar(msg(ADMIN, "/alta 30-70000002-4 ARIDOS SAN MARTIN TORRES S.A."))
         self.assertEqual(self.estado.d["canteras"]["torres"]["alias"], ["torres"])
         self.alta("90000003")
-        self.bot.procesar(msg(CHOFER, "guia a san martin TR21 BA15"))
+        self.pedir(CHOFER, "guia a san martin TR21 BA15")
         self.assertEqual(len(self.sis.creadas), 1)  # guía propia, no pedido a la ripiera
 
     def test_prueba_muestra_cada_paso(self):
@@ -324,25 +339,25 @@ class TestFlujo(unittest.TestCase):
         self.bot.procesar(msg(CHOFER, "guia a tunuyan", 30))
         self.bot.procesar(boton(5555, f"si:{CHOFER}:30"))
         self.assertEqual(self.sis.creadas, [])
-        self.assertEqual(self.estado.d["pedidos"][f"{CHOFER}:30"]["estado"], "confirmar_conjunto")
+        self.assertEqual(self.estado.d["pedidos"][f"{CHOFER}:30"]["estado"], "confirmar")
 
     def test_destino_sin_guia_previa_va_a_mano(self):
         self.alta("90000003")
-        self.bot.procesar(msg(CHOFER, "guia a chimbas TR21 BA15"))
+        self.pedir(CHOFER, "guia a chimbas TR21 BA15")
         self.assertEqual(self.sis.creadas, [])
         self.assertIn("a mano", self.tg.a(ADMIN)[-1]["texto"])
 
     def test_modo_prueba_no_guarda(self):
         self.bot.emitir = False
         self.alta("90000003")
-        self.bot.procesar(msg(CHOFER, "guia a san martin TR21 BA15"))
+        self.pedir(CHOFER, "guia a san martin TR21 BA15")
         self.assertEqual(self.sis.creadas, [])
         self.assertIn("MODO PRUEBA", self.tg.a(ADMIN)[-1]["texto"])
 
     def test_pausa_consulta_y_admin_aprueba(self):
         self.alta("90000003")
         self.bot.procesar(msg(ADMIN, "/pausa"))
-        self.bot.procesar(msg(CHOFER, "guia a san martin TR21 BA15", 7))
+        self.pedir(CHOFER, "guia a san martin TR21 BA15", 7)
         self.assertEqual(self.sis.creadas, [])
         self.bot.procesar(boton(ADMIN, f"emitir:{CHOFER}:7"))
         self.assertEqual(len(self.sis.creadas), 1)
@@ -350,16 +365,44 @@ class TestFlujo(unittest.TestCase):
     def test_chofer_no_puede_aprobar_por_admin(self):
         self.alta("90000003")
         self.bot.procesar(msg(ADMIN, "/pausa"))
-        self.bot.procesar(msg(CHOFER, "guia a san martin TR21 BA15", 7))
+        self.pedir(CHOFER, "guia a san martin TR21 BA15", 7)
         self.bot.procesar(boton(CHOFER, f"emitir:{CHOFER}:7"))
         self.assertEqual(self.sis.creadas, [])
 
     def test_otro_conjunto_por_texto(self):
         self.alta()
         self.bot.procesar(msg(CHOFER, "guia a tunuyan", 3))
-        self.bot.procesar(boton(CHOFER, f"otro:{CHOFER}:3"))
+        self.bot.procesar(boton(CHOFER, f"conj:{CHOFER}:3"))
         self.bot.procesar(msg(CHOFER, "TR21 BA15", 4))
+        self.assertEqual(self.sis.creadas, [])  # el conjunto nuevo se vuelve a confirmar
+        self.assertIn("TR21 (AD291BF)", self.tg.a(CHOFER)[-1]["texto"])
+        self.bot.procesar(boton(CHOFER, f"si:{CHOFER}:3"))
         self.assertEqual(self.sis.creadas[0]["dominio"], "AD291BF")
+
+    def test_caso_real_29_10_conjunto_de_otro_chofer(self):
+        # La cuenta es de un chofer (EJEMPLO 3) y pide con TR20-BA20, el conjunto habitual de EJEMPLO 1:
+        # no se emite sin confirmar, avisa de quién es el conjunto y ofrece cambiarlo con un toque.
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guía a San Martín TR20 BA20", 60))
+        self.assertEqual(self.sis.creadas, [])
+        pregunta = self.tg.a(CHOFER)[-1]
+        self.assertIn("Chofer: CHOFER EJEMPLO 3 (DNI 90000003)", pregunta["texto"])
+        self.assertIn("suele ir con Chofer Ejemplo 1", pregunta["texto"])
+        self.assertIn(("👤 Va Chofer Ejemplo 1", f"va90000001:{CHOFER}:60"), [b for fila in pregunta["botones"] for b in fila])
+        self.bot.procesar(boton(CHOFER, f"va90000001:{CHOFER}:60"))
+        self.assertEqual(self.sis.creadas[0]["dni"], "90000001")
+
+    def test_chofer_nombrado_en_el_pedido(self):
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guia para San Martin TR20 BA20 5 EJES EJEMPLO 1", 61))
+        self.assertIn("CHOFER EJEMPLO 3", self.tg.a(CHOFER)[-1]["texto"])  # "ejemplo" coincide con todos: no elige
+        self.bot.procesar(msg(CHOFER, "guia a tunuyan TR21 BA15 dni 90000005", 62))
+        self.assertIn("Chofer: CHOFER EJEMPLO 5 (DNI 90000005)", self.tg.a(CHOFER)[-1]["texto"])
+        self.bot.procesar(boton(CHOFER, f"chofer:{CHOFER}:62"))
+        self.bot.procesar(msg(CHOFER, "90000007", 63))
+        self.assertIn("Chofer: CHOFER EJEMPLO 7 (DNI 90000007)", self.tg.a(CHOFER)[-1]["texto"])
+        self.bot.procesar(boton(CHOFER, f"si:{CHOFER}:62"))
+        self.assertEqual(self.sis.creadas[0]["dni"], "90000007")
 
     def test_colgado_emitiendo_no_se_reintenta(self):
         self.estado.d["pedidos"]["k"] = {"estado": "emitiendo", "nombre": "X", "texto": "t",

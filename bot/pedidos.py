@@ -35,6 +35,7 @@ class Pedido:
     sin_batea: bool = False    # VL11: volcador chico, sin batea
     cantera: str = None        # clave de canteras de terceros (ej. "frettes"): la guía la hace la cantera
     pide_guia: bool = False    # dice "guía": en un grupo solo se toma como pedido si lo dice
+    chofer_dni: str = None     # chofer nombrado en el texto ("...WILLIAN", "Villegas", o su DNI)
     avisos: list = field(default_factory=list)
 
     @property
@@ -96,6 +97,9 @@ def interpretar(texto, flota):
         else:
             p.destino = clave
 
+    p.chofer_dni, ambiguo = chofer_mencionado(texto, flota)
+    if ambiguo:
+        p.avisos.append("El nombre del chofer coincide con más de uno de la lista.")
     es_pedido = p.pide_guia or p.destino or p.tractor or p.cantera
     return p if es_pedido else None
 
@@ -130,6 +134,27 @@ def formatear_cuit(numero):
 def alias_de_razon_social(razon_social):
     """Palabras con que un chofer nombraría a la cantera ('FRETTES S.A.' → ['frettes'])."""
     return [w for w in normalizar(razon_social).split() if len(w) >= 4 and w not in PALABRAS_GENERICAS]
+
+
+def chofer_mencionado(texto, flota):
+    """(dni, ambiguo): el chofer que nombra el texto por DNI, nombre o apellido, si es uno solo."""
+    t = normalizar(texto)
+    for m in re.finditer(r"\b\d{7,8}\b", t):
+        c = chofer_por_dni(flota, m.group(0))
+        if c:
+            return c["dni"], False
+    de_lugares = {w for lugar in flota["lugares"].values() for a in lugar["alias"] for w in normalizar(a).split()}
+    palabras = set(t.split())
+    encontrados = [c["dni"] for c in flota["choferes"]
+                   if any(w in palabras for w in normalizar(c["nombre"]).split() if len(w) >= 4 and w not in de_lugares)]
+    if len(encontrados) == 1:
+        return encontrados[0], False
+    return None, len(encontrados) > 1
+
+
+def dueño_habitual(flota, tractor):
+    """El chofer que suele manejar ese tractor, si hay uno."""
+    return next((c for c in flota["choferes"] if (c.get("habitual") or [None])[0] == tractor), None)
 
 
 def chofer_por_dni(flota, dni):
