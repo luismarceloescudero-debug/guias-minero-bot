@@ -39,7 +39,12 @@ class Telegram:
                             reply_to_message_id=responder_a, allow_sending_without_reply=True)
 
     def responder_boton(self, callback_id, texto=None):
-        return self._llamar("answerCallbackQuery", callback_query_id=callback_id, text=texto)
+        """Solo apaga el relojito del botón. Telegram lo acepta unos segundos después del toque; como el bot
+        lee cada 15 min, casi siempre está vencido. Eso no puede frenar lo que el botón tiene que hacer."""
+        try:
+            return self._llamar("answerCallbackQuery", callback_query_id=callback_id, text=texto)
+        except RuntimeError:
+            return None
 
     def quitar_botones(self, chat_id, message_id):
         try:
