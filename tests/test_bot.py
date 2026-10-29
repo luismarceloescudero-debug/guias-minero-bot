@@ -92,6 +92,16 @@ def boton(uid, data):
                                "message": {"chat": {"id": uid}, "message_id": 99}}}
 
 
+class TestTelegram(unittest.TestCase):
+    def test_boton_vencido_no_corta_el_flujo(self):
+        from bot.telegram import Telegram
+        tg = Telegram("x")
+        def falla(*a, **k):
+            raise RuntimeError("Telegram answerCallbackQuery: HTTP 400 query is too old")
+        tg._llamar = falla
+        self.assertIsNone(tg.responder_boton("q1"))
+
+
 class TestPedidos(unittest.TestCase):
     def test_origen_y_destino(self):
         p = interpretar("Necesito guía de ripiera a godoy cruz porfa", FLOTA)
