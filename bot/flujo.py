@@ -114,7 +114,9 @@ class Bot:
                 abierto["dni"] = extra.chofer_dni
                 abierto["nombre"] = chofer_por_dni(self.flota, extra.chofer_dni)["nombre"]
             if extra.tractor or extra.destino or extra.origen or extra.chofer_dni:
-                abierto["confirmado"] = False  # cualquier cambio se vuelve a confirmar
+                # Si la respuesta trae todo (chofer, conjunto y el destino ya está), es como un pedido completo
+                abierto["confirmado"] = bool(extra.chofer_dni and extra.conjunto_explicito and abierto["destino"]
+                                             and not extra.avisos)
                 return self._avanzar(abierto)
             if abierto["estado"] == "esperando_chofer":
                 return self.tg.enviar(chat, "No encuentro ese chofer en la lista. Escribí su nombre y apellido o su DNI.",

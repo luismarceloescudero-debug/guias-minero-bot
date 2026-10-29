@@ -371,6 +371,14 @@ class TestFlujo(unittest.TestCase):
         self.assertEqual((editada["dominio"], editada["dni"], editada["depto"]), ("AD031FG", "90000001", "Tunuyán"))
         self.assertIn("Se EDITÓ la guía de prueba", self.tg.a(CHOFER)[-1]["texto"])
 
+    def test_respuesta_completa_a_pedido_abierto_emite_directo(self):
+        # Caso real 29/10: "guía a San Martín" → bot pregunta conjunto → "TR23 BA22 - 6 EJES - MARTINEZ - SAN MARTIN"
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guía a San Martín", 90))
+        self.bot.procesar(msg(CHOFER, "TR21 BA15 - 6 EJES - EJEMPLO 5 - 90000005 - SAN MARTIN", 91))
+        self.assertEqual(len(self.sis.creadas), 1)
+        self.assertEqual((self.sis.creadas[0]["dni"], self.sis.creadas[0]["dominio"]), ("90000005", "AD291BF"))
+
     def test_boton_ajeno_no_hace_nada(self):
         self.alta()
         self.bot.procesar(msg(CHOFER, "guia a tunuyan", 30))
