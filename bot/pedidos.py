@@ -33,7 +33,8 @@ class Pedido:
     tractor: str = None        # interno (ej. "TR21")
     batea: str = None          # interno (ej. "BA15")
     sin_batea: bool = False    # VL11: volcador chico, sin batea
-    frettes: bool = False
+    cantera: str = None        # clave de canteras de terceros (ej. "frettes"): la guía la hace la cantera
+    pide_guia: bool = False    # dice "guía": en un grupo solo se toma como pedido si lo dice
     avisos: list = field(default_factory=list)
 
     @property
@@ -50,8 +51,10 @@ def interpretar(texto, flota):
     t = normalizar(texto)
     p = Pedido()
 
-    if re.search(r"\bfret+e?s\b", t):
-        p.frettes = True
+    p.pide_guia = bool(re.search(r"\bguia", t))
+    for clave, cantera in (flota.get("canteras") or {}).items():
+        if any(re.search(rf"\b{re.escape(normalizar(a))}\b", t) for a in cantera["alias"]):
+            p.cantera = clave
 
     # Internos: "tr21", "tr 21", "tractor 21", "ba09", "batea 9", "vl11"
     for m in re.finditer(r"\b(tr|tractor)\s*(\d{1,2})\b", t):
@@ -93,7 +96,7 @@ def interpretar(texto, flota):
         else:
             p.destino = clave
 
-    es_pedido = bool(re.search(r"\bguia", t)) or p.destino or p.tractor or p.frettes
+    es_pedido = p.pide_guia or p.destino or p.tractor or p.cantera
     return p if es_pedido else None
 
 
