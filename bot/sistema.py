@@ -78,6 +78,13 @@ class Sistema:
             raise ErrorSistema(f"El sistema no devolvió el ID de la guía: {r}")
         return r["_id"]
 
+    def guia(self, guia_id):
+        return self._pedir("GET", f"/guia/{guia_id}")
+
+    def actualizar(self, guia):
+        """Edita una guía existente (la web lo permite mientras está vigente: hasta 5 h después del movimiento)."""
+        return self._pedir("PUT", f"/guia/{guia['_id']}", {"guia": guia, "autor": self.usuario["_id"]})
+
     def link(self, guia_id):
         return f"{self.url}/guiadownload/{guia_id}"
 
