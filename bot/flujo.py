@@ -164,14 +164,33 @@ class Bot:
             lineas += [f"• {p['nombre']}: {p['texto']!r} ({p['estado']})" for p in abiertos]
             return self.tg.enviar(chat, "\n".join(lineas))
         if cmd == "/prueba":
-            try:
-                v = self.sistema.version()
-                self.sistema.login()
-                n = len(self.sistema.guias(dias=7))
-                return self.tg.enviar(chat, f"✅ Sistema OK (versión {v}). Login OK. Guías últimos 7 días: {n}")
-            except ErrorSistema as e:
-                return self.tg.enviar(chat, f"❌ {e}")
+            return self._prueba(chat)
         return self.tg.enviar(chat, AYUDA_ADMIN)
+
+    def _prueba(self, chat):
+        """Prueba cada llamada que usa el bot y dice cuál falla. No crea nada."""
+        lineas = []
+        pasos = [("Sitio", lambda: f"versión {self.sistema.version().get('version')}"),
+                 ("Login", lambda: f"usuario {self.sistema.login().get('razonSocial') or 'OK'}"),
+                 ("Guías", lambda: self._resumen_guias(self.sistema.guias(n=50))),
+                 ("Mis Camiones", lambda: f"{len(self.sistema.camiones())} registrados"),
+                 ("Límites de carga", lambda: ", ".join(f"{c.get('nEjes')} ejes: {c.get('carga')} tn"
+                                                        for c in self.sistema.cargas()) or "vacío")]
+        for nombre, paso in pasos:
+            try:
+                lineas.append(f"✅ {nombre}: {paso()}")
+            except (ErrorSistema, KeyError, TypeError, AttributeError) as e:
+                lineas.append(f"❌ {nombre}: {e}")
+                break
+        return self.tg.enviar(chat, "\n".join(lineas))
+
+    @staticmethod
+    def _resumen_guias(guias):
+        if not guias:
+            return "0 (no hay guías para copiar)"
+        u = G.ultima(guias, lambda g: True)
+        return (f"{len(guias)} leídas. Última: {u.get('dominio')} – {u.get('nombreApellido')} → "
+                f"{u.get('destino')} ({(u.get('createdAt') or u.get('diaMovimiento') or '')[:10]})")
 
     def _alta(self, uid, chat, arg, m):
         """/alta DNI · /alta CUIL (chofer) · /alta CUIT RAZÓN SOCIAL (cantera o ripiera)."""

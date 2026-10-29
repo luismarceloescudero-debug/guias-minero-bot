@@ -4,7 +4,6 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta
 
 URL = "https://transporteminero.mendoza.gov.ar"
 
@@ -52,14 +51,19 @@ class Sistema:
             raise ErrorSistema("El usuario del sistema no está activo.")
         return self.usuario
 
-    def guias(self, dias=60):
-        hoy = datetime.now()
-        params = {
-            "concesionario": self.usuario["_id"],
-            "fecha3": (hoy - timedelta(days=dias)).strftime("%Y-%m-%d"),
-            "fecha4": (hoy + timedelta(days=1)).strftime("%Y-%m-%d"),
-        }
-        return self._pedir("GET", "/guia", params=params) or []
+    def guias(self, n=200):
+        """Las últimas n guías del concesionario. Igual que el listado de la web: el servidor responde
+        HTTP 500 si falta cualquiera de los campos del filtro, aunque vayan vacíos."""
+        params = {"concesionario": self.usuario["_id"], "mineral": "", "patente": "", "numeroGuia": "",
+                  "fecha1": "", "fecha2": "", "fecha3": "", "fecha4": "", "n": n}
+        try:
+            r = self._pedir("GET", "/guia", params=params)
+        except ErrorSistema:
+            if n == 50:
+                raise
+            params["n"] = 50  # el valor por defecto de la web
+            r = self._pedir("GET", "/guia", params=params)
+        return r if isinstance(r, list) else (r or {}).get("guias", [])
 
     def camiones(self):
         r = self._pedir("GET", "/camion")
