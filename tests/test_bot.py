@@ -379,6 +379,49 @@ class TestFlujo(unittest.TestCase):
         self.assertEqual(len(self.sis.creadas), 1)
         self.assertEqual((self.sis.creadas[0]["dni"], self.sis.creadas[0]["dominio"]), ("90000005", "AD291BF"))
 
+    def test_sin_mis_camiones_sale_como_terceros(self):
+        # TR14 (LEE010) no está en Mis Camiones: antes quedaba "a mano", ahora va como contratado
+        self.alta("90000003")
+        self.pedir(CHOFER, "guia a tunuyan TR14 BA14", 100)
+        g = self.sis.creadas[0]
+        self.assertEqual((g["camion"]["tipo"], g["camion"]["camionPropioId"]), ("contratado", ""))
+        self.assertEqual((g["dominio"], g["camion"]["patenteAcoplado"]), ("LEE010", "AB108XC"))
+        self.assertIn("terceros", self.tg.a(CHOFER)[-1]["texto"])
+
+    def test_chofer_con_dos_tractores_elige_y_la_batea_sale_del_conjunto(self):
+        self.alta("90000004")  # en la planilla maneja TR14 y TR18
+        self.bot.procesar(msg(CHOFER, "guia a tunuyan", 101))
+        self.assertIn("TR14 (con BA14) o TR18 (con BA14)", self.tg.a(CHOFER)[-1]["texto"])
+        self.bot.procesar(msg(CHOFER, "TR18", 102))
+        self.assertIn("TR18 (AB042SY) con BA14 (AB108XC)", self.tg.a(CHOFER)[-1]["texto"])
+        self.bot.procesar(boton(CHOFER, f"si:{CHOFER}:101"))
+        self.assertEqual(self.sis.creadas[0]["dominio"], "AB042SY")
+
+    def test_vl11_pesa_7_8_15(self):
+        self.alta("90000007")
+        self.pedir(CHOFER, "guia a tunuyan VL11", 103)
+        g = self.sis.creadas[0]
+        self.assertEqual((g["cantidadEjes"], g["tara"], g["pesoNeto"], g["peso"]), (2, 7, 8, 15))
+
+    def test_actualizar_propios_por_telegram(self):
+        self.bot.procesar(msg(ADMIN, "/batea BA23 AB123CD"))
+        self.bot.procesar(msg(ADMIN, "/conjunto TR18 BA23 90000006"))
+        self.bot.procesar(msg(ADMIN, "/baja AB108XC"))
+        self.bot.procesar(msg(ADMIN, "/tractor TR40 AC999ZZ 6"))
+        f = self.bot.flota
+        self.assertEqual(f["bateas"]["BA23"], "AB123CD")
+        self.assertEqual((f["tractores"]["TR18"]["batea"], f["tractores"]["TR18"]["chofer"]), ("BA23", "90000006"))
+        self.assertNotIn("BA14", f["bateas"])
+        self.assertIn("AB108XC", f["bateas_de_baja"])
+        self.assertNotIn("batea", f["tractores"]["TR14"])  # la batea vendida se saca del conjunto
+        self.assertEqual((f["tractores"]["TR40"]["dominio"], f["tractores"]["TR40"]["ejes"]), ("AC999ZZ", 6))
+        self.assertIn("TR18 (AB042SY) + BA23 (AB123CD)", self.tg.a(ADMIN)[-1]["texto"])
+        # Los cambios quedan en el estado: otra corrida del bot los ve igual
+        otro = Bot(self.tg, self.sis, FLOTA, self.estado, ADMIN)
+        self.assertEqual(otro.flota["tractores"]["TR18"]["batea"], "BA23")
+        self.bot.procesar(msg(CHOFER, "/batea BA24 AB124CD"))  # un chofer no puede
+        self.assertNotIn("BA24", self.bot.flota["bateas"])
+
     def test_boton_ajeno_no_hace_nada(self):
         self.alta()
         self.bot.procesar(msg(CHOFER, "guia a tunuyan", 30))

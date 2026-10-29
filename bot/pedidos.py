@@ -1,4 +1,5 @@
 """Interpreta pedidos informales de choferes ("guía de ripiera a godoy cruz TR21 BA15")."""
+import copy
 import json
 import os
 import re
@@ -152,9 +153,45 @@ def chofer_mencionado(texto, flota):
     return None, len(encontrados) > 1
 
 
+def aplicar_cambios(flota, cambios):
+    """Flota base + cambios de propios hechos por Telegram (batea nueva, vendida, cambio de conjunto, tractor)."""
+    f = copy.deepcopy(flota)
+    f.setdefault("bateas_de_baja", [])
+    for c in cambios:
+        op = c["op"]
+        if op == "tractor":
+            t = f["tractores"].setdefault(c["tr"], {"origen": "lujan"})
+            t.update(dominio=c["dominio"], ejes=c["ejes"])
+        elif op == "batea":
+            f["bateas"][c["ba"]] = c["dominio"]
+            f["bateas_de_baja"] = [d for d in f["bateas_de_baja"] if d != c["dominio"]]
+        elif op == "baja":
+            dominio = f["bateas"].pop(c["ba"], None)
+            if dominio and dominio not in f["bateas_de_baja"]:
+                f["bateas_de_baja"].append(dominio)
+            for t in f["tractores"].values():
+                if t.get("batea") == c["ba"]:
+                    t.pop("batea")
+        elif op == "conjunto" and c["tr"] in f["tractores"]:
+            t = f["tractores"][c["tr"]]
+            if c.get("ba"):
+                t["batea"] = c["ba"]
+            elif "ba" in c:
+                t.pop("batea", None)
+            if c.get("dni"):
+                t["chofer"] = c["dni"]
+    return f
+
+
 def dueño_habitual(flota, tractor):
-    """El chofer que suele manejar ese tractor, si hay uno."""
-    return next((c for c in flota["choferes"] if (c.get("habitual") or [None])[0] == tractor), None)
+    """El chofer asignado a ese tractor en la flota, si hay uno."""
+    dni = (flota["tractores"].get(tractor) or {}).get("chofer")
+    return chofer_por_dni(flota, dni) if dni else None
+
+
+def tractores_de(flota, dni):
+    """Los tractores asignados a un chofer (puede tener más de uno, ej. Torres: TR18 y TR14)."""
+    return sorted(k for k, t in flota["tractores"].items() if t.get("chofer") == dni)
 
 
 def chofer_por_dni(flota, dni):

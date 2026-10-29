@@ -10,39 +10,51 @@
     },
     "2": {
       "tara": 7,
-      "neto": 7
+      "neto": 8
     }
   },
   "tractores": {
     "TR14": {
       "dominio": "LEE010",
       "ejes": 5,
-      "origen": "lujan"
+      "origen": "lujan",
+      "chofer": "90000004",
+      "batea": "BA14"
     },
     "TR18": {
       "dominio": "AB042SY",
       "ejes": 5,
-      "origen": "lujan"
+      "origen": "lujan",
+      "chofer": "90000004",
+      "batea": "BA14"
     },
     "TR20": {
       "dominio": "AD031FG",
       "ejes": 5,
-      "origen": "lujan"
+      "origen": "lujan",
+      "chofer": "90000001",
+      "batea": "BA20"
     },
     "TR21": {
       "dominio": "AD291BF",
       "ejes": 6,
-      "origen": "lujan"
+      "origen": "lujan",
+      "chofer": "90000002",
+      "batea": "BA15"
     },
     "TR23": {
       "dominio": "AE034SY",
       "ejes": 6,
-      "origen": "lujan"
+      "origen": "lujan",
+      "chofer": "90000003",
+      "batea": "BA22"
     },
     "TR32": {
       "dominio": "AF878MF",
       "ejes": 6,
-      "origen": "lujan"
+      "origen": "lujan",
+      "chofer": "90000003",
+      "batea": "BA14"
     },
     "TR34": {
       "dominio": "AH338BX",
@@ -52,13 +64,16 @@
     "TR35": {
       "dominio": "AH380RB",
       "ejes": 5,
-      "origen": "lujan"
+      "origen": "lujan",
+      "chofer": "90000006",
+      "batea": "BA09"
     },
     "VL11": {
       "dominio": "OJV377",
       "ejes": 2,
       "origen": "godoy_cruz",
-      "sin_batea": true
+      "sin_batea": true,
+      "chofer": "90000007"
     }
   },
   "bateas": {
@@ -74,11 +89,7 @@
   "choferes": [
     {
       "nombre": "CHOFER EJEMPLO 1",
-      "dni": "90000001",
-      "habitual": [
-        "TR20",
-        "BA20"
-      ]
+      "dni": "90000001"
     },
     {
       "nombre": "CHOFER EJEMPLO 2",
