@@ -133,7 +133,11 @@ class Bot:
              "creado": datetime.now(G.ART).isoformat(),
              "destino": pedido.destino, "origen": pedido.origen, "tractor": pedido.tractor,
              "batea": pedido.batea, "cantera": pedido.cantera, "avisos": pedido.avisos,
-             "confirmado": False, "estado": "nuevo"}
+             # Pedido completo (nombra chofer, conjunto y destino, sin nada raro): no se pregunta.
+             # Con pocos datos, el bot completa lo que falta y pide confirmación.
+             "confirmado": bool(pedido.chofer_dni and pedido.conjunto_explicito and pedido.destino
+                                and not pedido.avisos),
+             "estado": "nuevo"}
         self.estado.d["pedidos"][clave] = p
         self._avanzar(p)
 
@@ -466,7 +470,7 @@ class Bot:
             al_chofer = f"Tocá este link y mandale el mensaje a {nombre} por WhatsApp (ya está escrito):\n{whatsapp}"
         else:
             al_chofer = "Le pasé los datos a Marcelo para que se la pida."
-        self.tg.enviar(p["chat"], f"Es retiro de {nombre}: la guía la hace {nombre}. {al_chofer}", p["msg"])
+        self.tg.enviar(p["chat"], f"Es retiro de {nombre}: la guía la hace {nombre}. {al_chofer}\n{linea}", p["msg"])
         donde = (f"Se lo mandé a {nombre} por Telegram." if por_telegram
                  else "Le pasé al chofer el link de WhatsApp." if whatsapp
                  else f"{nombre} todavía no está conectada al bot (/alta con su CUIT): hay que pedírsela.")
@@ -568,6 +572,7 @@ class Bot:
         self.estado.sumar_emitida()
         self.estado.guardar()
         link = self.sistema.link(guia_id)
-        self.tg.enviar(p["chat"], f"✅ Tu guía: {link}", p["msg"])
+        # Siempre va el resumen con el link, para controlar lo que salió (sobre todo si no se preguntó antes)
+        self.tg.enviar(p["chat"], f"✅ Guía emitida\n{texto}\n{link}", p["msg"])
         if p["chat"] != self.admin:
             self.tg.enviar(self.admin, f"✅ Guía emitida\n{texto}\n{link}")

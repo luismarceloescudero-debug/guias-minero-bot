@@ -379,6 +379,16 @@ class TestFlujo(unittest.TestCase):
         self.bot.procesar(boton(CHOFER, f"si:{CHOFER}:3"))
         self.assertEqual(self.sis.creadas[0]["dominio"], "AD291BF")
 
+    def test_pedido_completo_se_emite_sin_preguntar_y_manda_resumen(self):
+        # Caso real 29/10: "guia para TUNUYAN TR14 BA14 5 EJES TORRES" trae chofer, conjunto y destino
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guia para TUNUYAN TR21 BA15 6 EJES dni 90000005", 70))
+        self.assertEqual(len(self.sis.creadas), 1)
+        self.assertEqual(self.sis.creadas[0]["dni"], "90000005")
+        aviso = self.tg.a(CHOFER)[-1]["texto"]
+        for dato in ("Guía emitida", "CHOFER EJEMPLO 5", "TR21 (AD291BF)", "Tunuyán", "guiadownload/nuevo123"):
+            self.assertIn(dato, aviso)
+
     def test_caso_real_29_10_conjunto_de_otro_chofer(self):
         # La cuenta es de un chofer (EJEMPLO 3) y pide con TR20-BA20, el conjunto habitual de EJEMPLO 1:
         # no se emite sin confirmar, avisa de quién es el conjunto y ofrece cambiarlo con un toque.
@@ -396,8 +406,8 @@ class TestFlujo(unittest.TestCase):
         self.alta("90000003")
         self.bot.procesar(msg(CHOFER, "guia para San Martin TR20 BA20 5 EJES EJEMPLO 1", 61))
         self.assertIn("CHOFER EJEMPLO 3", self.tg.a(CHOFER)[-1]["texto"])  # "ejemplo" coincide con todos: no elige
-        self.bot.procesar(msg(CHOFER, "guia a tunuyan TR21 BA15 dni 90000005", 62))
-        self.assertIn("Chofer: CHOFER EJEMPLO 5 (DNI 90000005)", self.tg.a(CHOFER)[-1]["texto"])
+        self.bot.procesar(msg(CHOFER, "guia a tunuyan TR21 BA15", 62))  # sin chofer: confirma
+        self.assertIn("Chofer: CHOFER EJEMPLO 3 (DNI 90000003)", self.tg.a(CHOFER)[-1]["texto"])
         self.bot.procesar(boton(CHOFER, f"chofer:{CHOFER}:62"))
         self.bot.procesar(msg(CHOFER, "90000007", 63))
         self.assertIn("Chofer: CHOFER EJEMPLO 7 (DNI 90000007)", self.tg.a(CHOFER)[-1]["texto"])
