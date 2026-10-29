@@ -48,6 +48,8 @@ jobs:
           FLOTA_JSON: ${{ secrets.FLOTA_JSON }}
           EMITIR: ${{ vars.EMITIR }}
           MAX_GUIAS_DIA: ${{ vars.MAX_GUIAS_DIA }}
+          ENSAYO: ${{ vars.ENSAYO }}
+          ENSAYO_DIFERIDO_MIN: ${{ vars.ENSAYO_DIFERIDO_MIN }}
         run: python3 -m bot
 
       - name: Guardar estado

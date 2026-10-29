@@ -78,6 +78,14 @@ class FakeSistema:
         self.creadas.append(g)
         return "nuevo123"
 
+    def guia(self, gid):
+        g = dict(self.creadas[-1] if not getattr(self, "editadas", None) else self.editadas[-1])
+        g.update(_id=gid, createdAt="2026-10-29T21:00:00.000Z", numeroGuia="N-1")
+        return g
+
+    def actualizar(self, g):
+        self.editadas = getattr(self, "editadas", []) + [g]
+
     def link(self, i):
         return f"https://transporteminero.mendoza.gov.ar/guiadownload/{i}"
 
@@ -343,6 +351,25 @@ class TestFlujo(unittest.TestCase):
         self.assertIn("✅ Guías: 3 leídas", texto)
         self.assertIn("✅ Mis Camiones: 2 registrados", texto)
         self.assertIn("6 ejes: 32 tn", texto)
+
+    def test_ensayo_crea_una_guia_diferida_y_despues_la_edita(self):
+        self.bot.ensayo, self.bot.diferido_min = True, 60
+        self.alta("90000003")
+        self.pedir(CHOFER, "guia a san martin TR21 BA15", 80)
+        self.assertEqual(len(self.sis.creadas), 1)
+        primera = self.sis.creadas[0]
+        mov = datetime.fromisoformat(primera["diaMovimiento"].replace("Z", "+00:00"))
+        self.assertGreater(mov - datetime.now(timezone.utc), timedelta(minutes=55))  # movimiento diferido
+        self.assertEqual(self.estado.d["guia_ensayo"], "nuevo123")
+        self.assertIn("Se CREÓ la guía de prueba", self.tg.a(CHOFER)[-1]["texto"])
+        self.assertEqual(self.estado.emitidas_hoy(), 0)  # el ensayo no suma al tope
+
+        self.pedir(CHOFER, "guia a tunuyan TR20 BA20 dni 90000001", 81)
+        self.assertEqual(len(self.sis.creadas), 1)  # no crea otra
+        editada = self.sis.editadas[-1]
+        self.assertEqual((editada["_id"], editada["numeroGuia"]), ("nuevo123", "N-1"))
+        self.assertEqual((editada["dominio"], editada["dni"], editada["depto"]), ("AD031FG", "90000001", "Tunuyán"))
+        self.assertIn("Se EDITÓ la guía de prueba", self.tg.a(CHOFER)[-1]["texto"])
 
     def test_boton_ajeno_no_hace_nada(self):
         self.alta()

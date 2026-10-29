@@ -48,11 +48,13 @@ class Estado:
 
 
 class Bot:
-    def __init__(self, tg, sistema, flota, estado, admin_id, emitir=False, max_dia=15):
+    def __init__(self, tg, sistema, flota, estado, admin_id, emitir=False, max_dia=15, ensayo=False, diferido_min=60):
         self.tg, self.sistema, self.flota, self.estado = tg, sistema, flota, estado
         self.admin = int(admin_id)
         self.emitir = emitir
         self.max_dia = max_dia
+        # Ensayo: una sola guía real con el movimiento diferido, que se vuelve a editar en cada prueba
+        self.ensayo, self.diferido_min = ensayo, diferido_min
 
     # ---------- entrada ----------
 
@@ -169,7 +171,7 @@ class Bot:
             abiertos = [p for p in self.estado.d["pedidos"].values() if p["estado"] in ESPERANDO + ("cantera",)]
             canteras = ", ".join(f"{v['razon_social']} ({formatear_cuit(v['cuit'])})"
                                  for v in self.estado.d["canteras"].values()) or "ninguna"
-            lineas = [f"Modo: {'EMITE' if self.emitir else 'PRUEBA (no guarda guías)'}"
+            lineas = [f"Modo: {'ENSAYO (edita una guía diferida)' if self.ensayo else 'EMITE' if self.emitir else 'PRUEBA (no guarda guías)'}"
                       f"{' · EN PAUSA' if self.estado.d['pausa'] else ''}",
                       f"Emitidas hoy: {self.estado.emitidas_hoy()} de {self.max_dia}",
                       f"Choferes dados de alta: {len(self.estado.d['choferes'])}",
@@ -532,13 +534,26 @@ class Bot:
         previa = G.ultima(guias, lambda g: g.get("dni") == chofer["dni"] and g.get("nombreApellido"))
         chofer = dict(chofer, nombre=previa["nombreApellido"] if previa else chofer["nombre"])
         lugar_d = self.flota["lugares"][p["destino"]]
-        g = G.armar(base, g_origen, g_destino, c, chofer, self.flota, cargas, camiones, lugar_destino=lugar_d)
-        errores = G.validar(g, self.flota, c, chofer, lugar_destino=lugar_d)
+        movimiento, de_ensayo = None, None
+        if self.ensayo:
+            movimiento = datetime.now(timezone.utc) + timedelta(minutes=self.diferido_min)
+            de_ensayo = self._guia_de_ensayo()
+        g = G.armar(de_ensayo or base, g_origen, g_destino, c, chofer, self.flota, cargas, camiones,
+                    ahora=movimiento, lugar_destino=lugar_d)
+        if de_ensayo:  # se edita la misma guía: conserva su identidad
+            g["_id"] = de_ensayo["_id"]
+            for k in ("createdAt", "numeroGuia"):
+                if k in de_ensayo:
+                    g[k] = de_ensayo[k]
+        errores = G.validar(g, self.flota, c, chofer, ahora=movimiento, lugar_destino=lugar_d)
         texto = G.resumen(g, c, self._lugar(origen), self._lugar(p["destino"]))
         if p["avisos"]:
             texto += "\n⚠️ " + " ".join(p["avisos"])
         if errores:
             return self._a_mano(p, "\n• " + "\n• ".join(errores) + "\n\n" + texto)
+
+        if self.ensayo:
+            return self._guardar_ensayo(p, g, texto, editar=bool(de_ensayo))
 
         if not aprobado:
             hace_30 = datetime.now(timezone.utc) - timedelta(minutes=30)
@@ -576,3 +591,43 @@ class Bot:
         self.tg.enviar(p["chat"], f"✅ Guía emitida\n{texto}\n{link}", p["msg"])
         if p["chat"] != self.admin:
             self.tg.enviar(self.admin, f"✅ Guía emitida\n{texto}\n{link}")
+
+    # ---------- ensayo: una guía de prueba diferida que se edita en cada prueba ----------
+
+    def _guia_de_ensayo(self):
+        """La guía de ensayo si todavía se puede editar (la web deja editar hasta 5 h después del movimiento)."""
+        gid = self.estado.d.get("guia_ensayo")
+        if not gid:
+            return None
+        try:
+            g = self.sistema.guia(gid)
+        except ErrorSistema:
+            return None
+        try:
+            mov = datetime.fromisoformat(str(g.get("diaMovimiento")).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if mov.tzinfo is None:
+            mov = mov.replace(tzinfo=timezone.utc)
+        return g if datetime.now(timezone.utc) - mov < timedelta(hours=4) else None
+
+    def _guardar_ensayo(self, p, g, texto, editar):
+        p["estado"] = "emitiendo"
+        self.estado.guardar()
+        try:
+            if editar:
+                self.sistema.actualizar(g)
+                gid = g["_id"]
+            else:
+                gid = self.sistema.crear(g)
+                self.estado.d["guia_ensayo"] = gid
+        except ErrorSistema as e:
+            p["estado"] = "revisar"
+            self.estado.guardar()
+            return self.tg.enviar(p["chat"], f"❌ Ensayo: falló al {'editar' if editar else 'crear'} la guía de "
+                                  f"prueba: {e}", p["msg"])
+        p["estado"], p["guia_id"] = "ensayo", gid
+        self.estado.guardar()
+        que = "Se EDITÓ la guía de prueba" if editar else "Se CREÓ la guía de prueba"
+        self.tg.enviar(p["chat"], f"🧪 ENSAYO – {que} (movimiento diferido {self.diferido_min} min, a las "
+                       f"{g['horaMovimiento']})\n{texto}\n{self.sistema.link(gid)}", p["msg"])

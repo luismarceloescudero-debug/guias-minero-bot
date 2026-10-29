@@ -81,3 +81,12 @@ copia): camión, ejes, conductor, origen, destino, tara, neto, bruto, fecha y ho
 
 `estado/estado.json`: offset de Telegram, choferes dados de alta, pedidos pendientes y emitidos.
 En Actions se guarda en la rama `estado` al final de cada corrida.
+
+## Ensayo (idea de Marcelo, 29/10/2026)
+
+Para probar contra el sistema real sin dejar una guía por prueba: con `ENSAYO=1` la primera prueba crea
+una guía con el movimiento diferido (`ENSAYO_DIFERIDO_MIN`, 60 por defecto) y las siguientes la editan
+con `PUT /guia/<id>`, corriendo otra vez el horario. La web permite editar mientras
+`ahora - movimiento <= 5 h` (`editable()` del listado). El id queda en `estado.guia_ensayo`. No suma al
+tope diario. Al terminar se vuelve a `ENSAYO=0`; la guía de ensayo queda con los datos de la última prueba.
+

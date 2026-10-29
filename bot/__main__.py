@@ -4,7 +4,8 @@
   python -m bot --red        solo prueba si el sitio de guías responde (sin credenciales)
 
 Variables (GitHub Secrets o archivo .env): TELEGRAM_TOKEN, ADMIN_CHAT_ID,
-GUIAS_EMAIL, GUIAS_PASSWORD; opcionales EMITIR (0/1), MAX_GUIAS_DIA, ESTADO_PATH.
+GUIAS_EMAIL, GUIAS_PASSWORD; opcionales EMITIR (0/1), MAX_GUIAS_DIA, ESTADO_PATH,
+ENSAYO (1 = una guía diferida que se edita en cada prueba), ENSAYO_DIFERIDO_MIN.
 """
 import os
 import sys
@@ -48,7 +49,8 @@ def main(args):
     tg = Telegram(requerida("TELEGRAM_TOKEN"))
     bot = Bot(tg, Sistema(requerida("GUIAS_EMAIL"), requerida("GUIAS_PASSWORD")), cargar_flota(), estado,
               requerida("ADMIN_CHAT_ID"), emitir=os.environ.get("EMITIR") == "1",
-              max_dia=int(os.environ.get("MAX_GUIAS_DIA") or 15))
+              max_dia=int(os.environ.get("MAX_GUIAS_DIA") or 15), ensayo=os.environ.get("ENSAYO") == "1",
+              diferido_min=int(os.environ.get("ENSAYO_DIFERIDO_MIN") or 60))
     bot.revisar_colgados()
     continuo = "--continuo" in args
     while True:
