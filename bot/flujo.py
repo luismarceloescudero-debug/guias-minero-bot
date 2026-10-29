@@ -5,11 +5,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import guia as G
-from .pedidos import (Pedido, alias_de_razon_social, chofer_por_dni, cuit_valido, formatear_cuit,
-                      interpretar, leer_identificacion, normalizar)
+from .pedidos import (Pedido, alias_de_razon_social, chofer_mencionado, chofer_por_dni, cuit_valido, dueño_habitual,
+                      formatear_cuit, interpretar, leer_identificacion, normalizar)
 from .sistema import ErrorSistema
 
-ESPERANDO = ("confirmar_conjunto", "esperando_conjunto", "esperando_destino", "consultar_admin")
+EN_CHARLA = ("confirmar", "esperando_conjunto", "esperando_destino", "esperando_chofer")  # esperando al que pidió
+ESPERANDO = EN_CHARLA + ("consultar_admin",)
 AYUDA_ALTA = ("Para darte de alta:\n"
               "• Chofer: /alta y tu DNI o CUIL, ej: /alta 12345678\n"
               "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.")
@@ -99,17 +100,23 @@ class Bot:
         chofer = chofer_por_dni(self.flota, dni)
 
         abierto = self._pedido_abierto(uid)
-        if abierto and abierto["estado"] in ("esperando_conjunto", "esperando_destino", "confirmar_conjunto"):
-            extra = interpretar(texto, self._flota_con_canteras()) or Pedido()
+        extra = interpretar(texto, self._flota_con_canteras()) or Pedido(chofer_dni=chofer_mencionado(texto, self.flota)[0])
+        if abierto and abierto["estado"] in EN_CHARLA and not extra.pide_guia:  # "guía ..." es un pedido nuevo
             if extra.tractor:
                 abierto["tractor"], abierto["batea"] = extra.tractor, extra.batea
             if extra.destino:
                 abierto["destino"] = extra.destino
             if extra.origen:
                 abierto["origen"] = extra.origen
-            if extra.tractor or extra.destino or extra.origen:
-                abierto["confirmado"] = bool(extra.tractor) or abierto.get("confirmado", False)
-                return self._avanzar(abierto, chofer)
+            if extra.chofer_dni:
+                abierto["dni"] = extra.chofer_dni
+                abierto["nombre"] = chofer_por_dni(self.flota, extra.chofer_dni)["nombre"]
+            if extra.tractor or extra.destino or extra.origen or extra.chofer_dni:
+                abierto["confirmado"] = False  # cualquier cambio se vuelve a confirmar
+                return self._avanzar(abierto)
+            if abierto["estado"] == "esperando_chofer":
+                return self.tg.enviar(chat, "No encuentro ese chofer en la lista. Escribí su nombre y apellido o su DNI.",
+                                      m["message_id"])
 
         pedido = interpretar(texto, self._flota_con_canteras())
         if not privado and (pedido is None or not (pedido.pide_guia or pedido.cantera)):
@@ -119,13 +126,16 @@ class Bot:
         if abierto:
             abierto["estado"] = "reemplazado"
         clave = f"{chat}:{m['message_id']}"
-        p = {"clave": clave, "chat": chat, "msg": m["message_id"], "uid": uid, "dni": dni,
-             "nombre": chofer["nombre"], "texto": texto, "creado": datetime.now(G.ART).isoformat(),
+        # El chofer de la guía es el que nombra el pedido; si no nombra a nadie, el dueño de la cuenta.
+        de_la_guia = chofer_por_dni(self.flota, pedido.chofer_dni) if pedido.chofer_dni else chofer
+        p = {"clave": clave, "chat": chat, "msg": m["message_id"], "uid": uid, "dni_cuenta": dni,
+             "dni": de_la_guia["dni"], "nombre": de_la_guia["nombre"], "texto": texto,
+             "creado": datetime.now(G.ART).isoformat(),
              "destino": pedido.destino, "origen": pedido.origen, "tractor": pedido.tractor,
              "batea": pedido.batea, "cantera": pedido.cantera, "avisos": pedido.avisos,
-             "confirmado": pedido.conjunto_explicito, "estado": "nuevo"}
+             "confirmado": False, "estado": "nuevo"}
         self.estado.d["pedidos"][clave] = p
-        self._avanzar(p, chofer)
+        self._avanzar(p)
 
     def _comando(self, uid, chat, texto, m, privado):
         cmd, _, arg = texto.partition(" ")
@@ -296,18 +306,26 @@ class Bot:
         if not p:
             return self.tg.responder_boton(q["id"])
         chofer = chofer_por_dni(self.flota, p["dni"])
-        if accion in ("si", "otro"):
+        if accion in ("si", "chofer", "conj") or accion.startswith("va"):
             if uid != p["uid"]:
-                return self.tg.responder_boton(q["id"], "Este botón es para el chofer que pidió la guía.")
-            if p["estado"] != "confirmar_conjunto":
+                return self.tg.responder_boton(q["id"], "Este botón es para el que pidió la guía.")
+            if p["estado"] != "confirmar":
                 return listo()
             listo()
             if accion == "si":
                 p["confirmado"] = True
-                return self._avanzar(p, chofer)
-            p["tractor"] = p["batea"] = None
-            p["estado"] = "esperando_conjunto"
-            return self.tg.enviar(p["chat"], "Dale. ¿Con qué tractor y batea vas? Respondé ej: TR21 BA15", p["msg"])
+                return self._avanzar(p)
+            if accion == "chofer":
+                p["estado"] = "esperando_chofer"
+                return self.tg.enviar(p["chat"], "¿Quién maneja? Escribí el nombre y apellido o el DNI del chofer.", p["msg"])
+            if accion == "conj":
+                p["tractor"] = p["batea"] = None
+                p["estado"] = "esperando_conjunto"
+                return self.tg.enviar(p["chat"], "¿Con qué tractor y batea? Respondé ej: TR21 BA15", p["msg"])
+            otro = chofer_por_dni(self.flota, accion[2:])  # "Va <chofer habitual del conjunto>"
+            if otro:
+                p["dni"], p["nombre"], p["confirmado"] = otro["dni"], otro["nombre"], True
+            return self._avanzar(p)
         if accion in ("emitir", "cancelar"):
             if uid != self.admin:
                 return self.tg.responder_boton(q["id"], "Solo Marcelo puede decidir esto.")
@@ -342,37 +360,53 @@ class Bot:
         return {"tractor": p["tractor"], "tractor_dominio": tr["dominio"], "ejes": tr["ejes"],
                 "batea": None if sin_batea else p["batea"], "batea_dominio": ba, "origen_defecto": tr["origen"]}
 
-    def _avanzar(self, p, chofer):
+    def _avanzar(self, p):
         chat, msg = p["chat"], p["msg"]
-        nombre = chofer["nombre"].split()[0].title()
+        chofer = chofer_por_dni(self.flota, p["dni"])
+        cuenta = chofer_por_dni(self.flota, p.get("dni_cuenta") or p["dni"]) or chofer
+        hola = f"Hola {cuenta['nombre'].split()[0].title()}!"
 
         if not p["destino"]:
             p["estado"] = "esperando_destino"
-            return self.tg.enviar(chat, f"Hola {nombre}! ¿A qué destino vas? (San Martín, Tunuyán, Godoy Cruz, San Juan…)", msg)
+            return self.tg.enviar(chat, f"{hola} ¿A qué destino va? (San Martín, Tunuyán, Godoy Cruz, San Juan…)", msg)
 
-        if not p["confirmado"]:
-            habitual = chofer.get("habitual")
-            if habitual and not p["tractor"]:
-                p["tractor"], p["batea"] = habitual[0], (habitual[1] if len(habitual) > 1 else None)
-            c = self._conjunto(p)
-            if c:
-                origen = (f"la cantera de {self._cantera(p['cantera'])['nombre']}" if p["cantera"]
-                          else self._lugar(p["origen"] or c["origen_defecto"]))
-                con = f"{c['tractor']} con {c['batea']}" if c["batea"] else c["tractor"]
-                p["estado"] = "confirmar_conjunto"
-                return self.tg.enviar(chat, f"Hola {nombre}! ¿Confirmás {con}, de {origen} a {self._lugar(p['destino'])}?",
-                                      msg, botones=[[("✅ Sí", f"si:{p['clave']}"), ("✏️ Otro", f"otro:{p['clave']}")]])
-            p["estado"] = "esperando_conjunto"
-            return self.tg.enviar(chat, f"Hola {nombre}! ¿Con qué tractor y batea vas? Respondé ej: TR21 BA15", msg)
-
+        if not p["tractor"] and chofer.get("habitual"):
+            habitual = chofer["habitual"]
+            p["tractor"], p["batea"] = habitual[0], (habitual[1] if len(habitual) > 1 else None)
         c = self._conjunto(p)
         if not c:
             p["estado"] = "esperando_conjunto"
-            return self.tg.enviar(chat, f"No encuentro el conjunto {p['tractor'] or '?'} / {p['batea'] or '?'} en la "
-                                  "lista de la flota. Mandame el tractor y la batea, ej: TR21 BA15", msg)
+            if p["tractor"]:
+                return self.tg.enviar(chat, f"No encuentro el conjunto {p['tractor'] or '?'} / {p['batea'] or '?'} en la "
+                                      "lista de la flota. Mandame el tractor y la batea, ej: TR21 BA15", msg)
+            return self.tg.enviar(chat, f"{hola} ¿Con qué tractor y batea va {chofer['nombre'].title()}? "
+                                  "Respondé ej: TR21 BA15", msg)
+
+        if not p["confirmado"]:
+            return self._pedir_confirmacion(p, chofer, c, hola)
         if p["cantera"]:
             return self._pedir_a_cantera(p, chofer, c)
         return self._emitir(p, chofer)
+
+    def _pedir_confirmacion(self, p, chofer, c, hola):
+        """Nada se emite ni se pide a una cantera sin que el que pidió confirme chofer, conjunto y viaje."""
+        origen = (f"la cantera de {self._cantera(p['cantera'])['nombre']}" if p["cantera"]
+                  else self._lugar(p["origen"] or c["origen_defecto"]))
+        conjunto = f"{c['tractor']} ({c['tractor_dominio']})"
+        if c["batea"]:
+            conjunto += f" con {c['batea']} ({c['batea_dominio']})"
+        lineas = [f"{hola} Antes de {'pedirla' if p['cantera'] else 'emitir la guía'}, confirmá:",
+                  f"👤 Chofer: {chofer['nombre']} (DNI {chofer['dni']})",
+                  f"🚛 {conjunto}, {c['ejes']} ejes",
+                  f"📍 {origen} → {self._lugar(p['destino'])}"]
+        botones = [[("✅ Sí, es así", f"si:{p['clave']}")],
+                   [("👤 Otro chofer", f"chofer:{p['clave']}"), ("🚛 Otro conjunto", f"conj:{p['clave']}")]]
+        dueño = dueño_habitual(self.flota, c["tractor"])
+        if dueño and dueño["dni"] != chofer["dni"]:
+            lineas.append(f"⚠️ El {c['tractor']} suele ir con {dueño['nombre'].title()}.")
+            botones.insert(1, [(f"👤 Va {dueño['nombre'].title()}", f"va{dueño['dni']}:{p['clave']}")])
+        p["estado"] = "confirmar"
+        return self.tg.enviar(p["chat"], "\n".join(lineas), p["msg"], botones=botones)
 
     # ---------- canteras de terceros (Frettes y otras): la guía la hace la cantera ----------
 
