@@ -497,13 +497,13 @@ class Bot:
     # ---------- emisión de guías propias ----------
 
     def _consultar(self, p, motivo, detalle=""):
-        p["estado"] = "consultar_admin"
+        p["estado"], p["motivo"] = "consultar_admin", motivo[:500]
         self.tg.enviar(self.admin, f"❓ {motivo}\nPedido de {p['nombre']}: {p['texto']!r}\n\n{detalle}".strip(),
                        botones=[[("✅ Emitir", f"emitir:{p['clave']}"), ("❌ Cancelar", f"cancelar:{p['clave']}")]])
         return self.tg.enviar(p["chat"], "Recibido. Marcelo tiene que revisar este pedido, te aviso.", p["msg"])
 
     def _a_mano(self, p, motivo):
-        p["estado"] = "a_mano"
+        p["estado"], p["motivo"] = "a_mano", motivo[:500]  # queda en el estado para revisarlo sin Telegram
         self.tg.enviar(self.admin, f"✋ No puedo emitir el pedido de {p['nombre']} ({p['texto']!r}): {motivo}\n"
                        "Hay que hacerla a mano en el sistema.")
         return self.tg.enviar(p["chat"], "Recibido. Esta guía la carga Marcelo, te aviso.", p["msg"])
