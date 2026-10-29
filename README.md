@@ -33,6 +33,9 @@ Diseño completo: [docs/diseno.md](docs/diseno.md) · Mapa del código: [docs/ma
 
 - Chofer: `/alta <DNI>` (vos lo aprobás con un botón) y después pide en lenguaje común:
   `guía a San Martín`, `de ripiera a godoy cruz TR21 BA15`, `guia vl11 a tunuyan`.
+- Retiro de Frettes (`guía de Frettes a Tunuyán TR14 BA09`): el bot le pide la guía a Frettes.
+  Cargá el contacto en `datos/flota.json` → `frettes`: `telegram_id` (Frettes le manda `/id` al bot)
+  y/o `whatsapp` (con código de país, ej. `5492615551234`), y volvé a cargar el secreto `FLOTA_JSON`.
 - Vos (admin): `/estado`, `/pausa`, `/seguir`, `/prueba`, y botones Emitir / Cancelar en las consultas.
 
 ## Dónde corre

@@ -37,7 +37,12 @@ copia): camión, ejes, conductor, origen, destino, tara, neto, bruto, fecha y ho
 
 1. Chofer nuevo: `/alta <DNI>`. Si el DNI está en `datos/flota.json`, Marcelo lo aprueba con un botón.
 2. Pedido ("guía a San Martín", "de ripiera a godoy cruz TR21 BA15").
-   - "de fretes": no se emite; se le pasa a Marcelo con los datos ordenados.
+   - "de fretes": no se emite (la guía la hace Frettes). Se confirma el conjunto igual que siempre
+     y el bot le pide la guía a Frettes con la línea `TRACTOR - BATEA - EJES - CHOFER - DNI - DESTINO`:
+     por Telegram si Frettes tiene `telegram_id` en `flota.json` (lo que Frettes responda sobre ese
+     mensaje, link o PDF, se le reenvía al chofer), y si no, con un link `wa.me` de WhatsApp con el
+     mensaje ya escrito para que el chofer lo mande con un toque. Sin contacto cargado, avisa a Marcelo.
+     El bot no puede mandar WhatsApp solo: haría falta la API de WhatsApp Business (Meta).
    - Con TR y BA explícitos: se emite.
    - Sin conjunto: se le propone al chofer el habitual (botones Sí / Otro) o se le pregunta.
 3. Antes de guardar se valida: ejes ↔ tara/neto/bruto, batea dada de baja, patentes, DNI,
