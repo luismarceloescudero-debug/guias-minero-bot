@@ -40,15 +40,16 @@ copia): camión, ejes, conductor, origen, destino, tara, neto, bruto, fecha y ho
    - Retiro en una cantera de terceros ("de fretes", y las que se agreguen en `flota.canteras`):
      no se emite, la guía la hace la cantera. Se confirma el conjunto igual que siempre y el bot le
      pide la guía con la línea `TRACTOR - BATEA - EJES - CHOFER - DNI - DESTINO`. La cantera se
-     conecta sola con `/cantera <nombre>` (Marcelo aprueba); lo que responda sobre ese mensaje (link,
+     conecta sola con `/alta <CUIT> <razón social>` (se valida el CUIT y Marcelo aprueba;
+     sus alias salen de la razón social, sin palabras que nombren destinos); lo que responda sobre ese mensaje (link,
      PDF o foto) se le reenvía al chofer. Si no está conectada y tiene `whatsapp` en la flota, el
      chofer recibe un link `wa.me` con el mensaje escrito; si no, se avisa a Marcelo.
    - Telegram identifica por cuenta, no por número: un bot no puede escribirle a un teléfono, la
      persona tiene que abrir el bot una vez.
    - Grupo: solo los que Marcelo habilita con `/grupo`. Se toman los mensajes con "guía" o con una
      cantera; el resto de la charla se ignora. Los botones solo los puede tocar quien corresponde.
-   - Pruebas con un solo teléfono: Marcelo puede darse `/alta` como chofer y `/cantera` como
-     Frettes sin aprobación.
+   - Pruebas con un solo teléfono: Marcelo puede darse `/alta` como chofer (DNI o CUIL) y como
+     cantera (CUIT y razón social) sin aprobación.
    - Con TR y BA explícitos: se emite.
    - Sin conjunto: se le propone al chofer el habitual (botones Sí / Otro) o se le pregunta.
 3. Antes de guardar se valida: ejes ↔ tara/neto/bruto, batea dada de baja, patentes, DNI,

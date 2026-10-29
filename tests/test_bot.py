@@ -205,12 +205,13 @@ class TestFlujo(unittest.TestCase):
 
     def test_frettes_se_conecta_y_su_respuesta_llega_al_chofer(self):
         FRETTES = 3000
-        self.bot.procesar(msg(FRETTES, "/cantera Frettes"))
+        self.bot.procesar(msg(FRETTES, "/alta 30-71234567-1 FRETTES S.A."))
         self.assertNotIn("frettes", self.estado.d["canteras"])  # falta que Marcelo apruebe
         self.bot.procesar(boton(FRETTES, f"cant_ok:{FRETTES}"))  # Frettes no puede aprobarse solo
         self.assertNotIn("frettes", self.estado.d["canteras"])
         self.bot.procesar(boton(ADMIN, f"cant_ok:{FRETTES}"))
-        self.assertEqual(self.estado.d["canteras"]["frettes"], FRETTES)
+        self.assertEqual(self.estado.d["canteras"]["frettes"]["uid"], FRETTES)
+        self.assertEqual(self.estado.d["canteras"]["frettes"]["razon_social"], "FRETTES S.A.")
 
         self.alta()
         self.bot.procesar(msg(CHOFER, "guia de fretes a tunuyan TR14 BA09", 9))
@@ -224,7 +225,7 @@ class TestFlujo(unittest.TestCase):
 
     def test_marcelo_prueba_solo_como_chofer_y_como_frettes(self):
         self.bot.procesar(msg(ADMIN, "/alta 90000001"))
-        self.bot.procesar(msg(ADMIN, "/cantera frettes"))
+        self.bot.procesar(msg(ADMIN, "/alta 30712345671 Frettes SA"))
         self.bot.procesar(msg(ADMIN, "guia de fretes a tunuyan TR14 BA09", 11))
         pedido = self.estado.d["pedidos"][f"{ADMIN}:11"]
         self.assertIn("LEE010 - LLM991", next(m["texto"] for m in self.tg.a(ADMIN) if "cantera:" in m["texto"]))
@@ -255,6 +256,34 @@ class TestFlujo(unittest.TestCase):
         self.bot.procesar(en_grupo(CHOFER, "guia a san martin TR21 BA15", 25))
         self.assertEqual(len(self.sis.creadas), 1)
         self.assertIn("guiadownload", self.tg.a(GRUPO)[-1]["texto"])
+
+    def test_alta_con_cuil_y_cuit_invalido(self):
+        self.bot.procesar(msg(CHOFER, "/alta 20-90000001-5"))
+        self.bot.procesar(boton(ADMIN, f"alta_ok:{CHOFER}"))
+        self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "90000001")
+        self.bot.procesar(msg(4444, "/alta 30-71234567-2 FRETTES S.A."))
+        self.assertIn("no es válido", self.tg.a(4444)[-1]["texto"])
+        self.bot.procesar(msg(4444, "/alta 30712345671"))  # CUIT sin razón social
+        self.assertIn("razón social", self.tg.a(4444)[-1]["texto"])
+
+    def test_ripiera_nueva_se_da_de_alta_y_los_choferes_la_nombran(self):
+        RIPIERA = 6000
+        self.bot.procesar(msg(RIPIERA, "/alta 30-70000002-4 ARIDOS LA TOSQUERA S.R.L."))
+        self.assertIn("cantera nueva", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(boton(ADMIN, f"cant_ok:{RIPIERA}"))
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia de la tosquera a san martin TR20 BA20", 50))
+        pedido_a_ripiera = self.tg.a(RIPIERA)[-1]["texto"]
+        self.assertIn("AD031FG - AE933RF - 5 EJES", pedido_a_ripiera)
+        self.assertIn("CUIT 30-68164173-0", pedido_a_ripiera)
+        self.assertEqual(self.sis.creadas, [])
+
+    def test_ripiera_con_nombre_de_lugar_no_pisa_los_destinos(self):
+        self.bot.procesar(msg(ADMIN, "/alta 30-70000002-4 ARIDOS SAN MARTIN TORRES S.A."))
+        self.assertEqual(self.estado.d["canteras"]["torres"]["alias"], ["torres"])
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guia a san martin TR21 BA15"))
+        self.assertEqual(len(self.sis.creadas), 1)  # guía propia, no pedido a la ripiera
 
     def test_boton_ajeno_no_hace_nada(self):
         self.alta()

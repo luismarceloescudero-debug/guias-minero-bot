@@ -5,12 +5,17 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import guia as G
-from .pedidos import Pedido, chofer_por_dni, interpretar, normalizar
+from .pedidos import (Pedido, alias_de_razon_social, chofer_por_dni, cuit_valido, formatear_cuit,
+                      interpretar, leer_identificacion, normalizar)
 from .sistema import ErrorSistema
 
 ESPERANDO = ("confirmar_conjunto", "esperando_conjunto", "esperando_destino", "consultar_admin")
+AYUDA_ALTA = ("Para darte de alta:\n"
+              "• Chofer: /alta y tu DNI o CUIL, ej: /alta 12345678\n"
+              "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.")
 AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba\n"
-               "Para probar vos mismo: /alta <DNI de la lista> (hacés de chofer) y /cantera Frettes (hacés de Frettes).\n"
+               "Para probar vos mismo: /alta <DNI de la lista> (hacés de chofer) y "
+               "/alta <CUIT> <razón social> (hacés de cantera, ej. Frettes).\n"
                "En un grupo: agregame y mandá /grupo ahí.")
 
 
@@ -95,7 +100,7 @@ class Bot:
 
         abierto = self._pedido_abierto(uid)
         if abierto and abierto["estado"] in ("esperando_conjunto", "esperando_destino", "confirmar_conjunto"):
-            extra = interpretar(texto, self.flota) or Pedido()
+            extra = interpretar(texto, self._flota_con_canteras()) or Pedido()
             if extra.tractor:
                 abierto["tractor"], abierto["batea"] = extra.tractor, extra.batea
             if extra.destino:
@@ -106,7 +111,7 @@ class Bot:
                 abierto["confirmado"] = bool(extra.tractor) or abierto.get("confirmado", False)
                 return self._avanzar(abierto, chofer)
 
-        pedido = interpretar(texto, self.flota)
+        pedido = interpretar(texto, self._flota_con_canteras())
         if not privado and (pedido is None or not (pedido.pide_guia or pedido.cantera)):
             return  # charla del grupo (km, gasoil, fotos): no es un pedido
         if pedido is None:
@@ -133,12 +138,10 @@ class Bot:
                                       m["message_id"])
             return
         if cmd == "/start":
-            return self.tg.enviar(chat, "Hola! Soy el bot de guías de Hormiserv. Para empezar mandá "
-                                  "/alta y tu DNI. Después pedí la guía así: guía a San Martín TR21 BA15")
-        if cmd == "/alta":
-            return self._alta_chofer(uid, chat, arg, m)
-        if cmd == "/cantera":
-            return self._alta_cantera(uid, chat, arg, m)
+            return self.tg.enviar(chat, "Hola! Soy el bot de guías de Hormiserv.\n" + AYUDA_ALTA +
+                                  "\nDespués, los choferes piden la guía así: guía a San Martín TR21 BA15")
+        if cmd in ("/alta", "/cantera"):
+            return self._alta(uid, chat, arg, m)
         if uid != self.admin:
             return self.tg.enviar(chat, "Comando no disponible.")
         if cmd == "/pausa":
@@ -149,7 +152,8 @@ class Bot:
             return self.tg.enviar(chat, "▶️ Emisión automática activa.")
         if cmd == "/estado":
             abiertos = [p for p in self.estado.d["pedidos"].values() if p["estado"] in ESPERANDO + ("cantera",)]
-            canteras = ", ".join(self._cantera(c)["nombre"] for c in self.estado.d["canteras"]) or "ninguna"
+            canteras = ", ".join(f"{v['razon_social']} ({formatear_cuit(v['cuit'])})"
+                                 for v in self.estado.d["canteras"].values()) or "ninguna"
             lineas = [f"Modo: {'EMITE' if self.emitir else 'PRUEBA (no guarda guías)'}"
                       f"{' · EN PAUSA' if self.estado.d['pausa'] else ''}",
                       f"Emitidas hoy: {self.estado.emitidas_hoy()} de {self.max_dia}",
@@ -169,8 +173,25 @@ class Bot:
                 return self.tg.enviar(chat, f"❌ {e}")
         return self.tg.enviar(chat, AYUDA_ADMIN)
 
-    def _alta_chofer(self, uid, chat, arg, m):
-        chofer = chofer_por_dni(self.flota, arg)
+    def _alta(self, uid, chat, arg, m):
+        """/alta DNI · /alta CUIL (chofer) · /alta CUIT RAZÓN SOCIAL (cantera o ripiera)."""
+        numero, razon_social = leer_identificacion(arg)
+        if len(numero) in (7, 8):
+            return self._alta_chofer(uid, chat, numero, m)
+        if len(numero) != 11:
+            return self.tg.enviar(chat, AYUDA_ALTA)
+        if not cuit_valido(numero):
+            return self.tg.enviar(chat, f"El CUIT/CUIL {formatear_cuit(numero)} no es válido: revisá los números.")
+        if razon_social:
+            return self._alta_cantera(uid, chat, numero, razon_social, m)
+        if chofer_por_dni(self.flota, numero[2:10]):
+            return self._alta_chofer(uid, chat, numero[2:10], m)
+        return self.tg.enviar(chat, "Si sos una cantera o ripiera, mandá el CUIT y la razón social juntos, ej: "
+                              "/alta 30-12345678-9 ARIDOS EJEMPLO S.A.\nSi sos chofer, ese CUIL no está en la lista: "
+                              "avisale a Marcelo.")
+
+    def _alta_chofer(self, uid, chat, dni, m):
+        chofer = chofer_por_dni(self.flota, dni)
         if not chofer:
             return self.tg.enviar(chat, "Ese DNI no está en la lista de choferes. Avisale a Marcelo.")
         if self.estado.d["choferes"].get(str(uid)) == chofer["dni"]:
@@ -186,23 +207,31 @@ class Bot:
                        botones=[[("✅ Aprobar", f"alta_ok:{uid}"), ("❌ Rechazar", f"alta_no:{uid}")]])
         return self.tg.enviar(chat, "Listo, Marcelo tiene que aprobar tu alta. Te aviso.")
 
-    def _alta_cantera(self, uid, chat, arg, m):
-        clave = self._buscar_cantera(arg)
-        if not clave:
-            nombres = ", ".join(c["nombre"] for c in (self.flota.get("canteras") or {}).values())
-            return self.tg.enviar(chat, f"No conozco esa cantera. Las que tengo: {nombres or 'ninguna'}. "
-                                  "Ej: /cantera Frettes")
-        nombre = self._cantera(clave)["nombre"]
+    def _alta_cantera(self, uid, chat, cuit, razon_social, m):
+        razon_social = " ".join(razon_social.upper().split())
+        # Palabras que ya nombran un destino ("san martin") no sirven: "guía a San Martín" no es un retiro
+        de_lugares = {w for lugar in self.flota["lugares"].values() for a in lugar["alias"] for w in normalizar(a).split()}
+        alias = [a for a in alias_de_razon_social(razon_social) if a not in de_lugares]
+        if not alias:
+            return self.tg.enviar(chat, "Mandame la razón social completa después del CUIT, "
+                                  "ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.")
+        # Si ya la conocemos (por CUIT o porque los choferes la nombran igual), se usa esa clave
+        clave = next((k for k, v in self._canteras().items()
+                      if v.get("cuit") == cuit or set(alias) & {normalizar(a) for a in v["alias"]}), None)
+        clave = clave or alias[0]
+        datos = {"uid": uid, "cuit": cuit, "razon_social": razon_social, "alias": alias}
+        texto_cuit = f"{razon_social} (CUIT {formatear_cuit(cuit)})"
         if uid == self.admin:  # Marcelo probando: sin aprobación
-            self.estado.d["canteras"][clave] = uid
-            return self.tg.enviar(chat, f"✅ Listo, para probar recibís vos los pedidos de {nombre}. "
+            self.estado.d["canteras"][clave] = datos
+            return self.tg.enviar(chat, f"✅ Listo, para probar recibís vos los pedidos de {texto_cuit}. "
                                   "Respondé sobre cada pedido con la guía (link, PDF o foto).")
         usuario = m["from"].get("username") or m["from"].get("first_name", "")
-        self.estado.d["altas_cantera"][str(uid)] = {"cantera": clave, "chat": chat}
-        self.tg.enviar(self.admin, f"La cuenta de Telegram «{usuario}» quiere recibir los pedidos de guía de "
-                       f"{nombre}. ¿La apruebo?",
+        self.estado.d["altas_cantera"][str(uid)] = dict(datos, clave=clave, chat=chat)
+        conocida = "" if clave in (self.flota.get("canteras") or {}) else "\n(Es una cantera nueva para el bot.)"
+        self.tg.enviar(self.admin, f"Alta de cantera: {texto_cuit}, desde la cuenta de Telegram «{usuario}». "
+                       f"Los choferes la van a poder nombrar como: {', '.join(alias)}.{conocida}\n¿La apruebo?",
                        botones=[[("✅ Aprobar", f"cant_ok:{uid}"), ("❌ Rechazar", f"cant_no:{uid}")]])
-        return self.tg.enviar(chat, "Listo, Marcelo (Hormiserv) tiene que aprobarlo. Te aviso.")
+        return self.tg.enviar(chat, f"Listo, {texto_cuit}. Hormiserv tiene que aprobar el alta. Te aviso.")
 
     # ---------- botones ----------
 
@@ -234,9 +263,9 @@ class Bot:
             alta = self.estado.d["altas_cantera"].pop(clave, None)
             if not alta:
                 return
-            nombre = self._cantera(alta["cantera"])["nombre"]
+            nombre = alta["razon_social"]
             if accion == "cant_ok":
-                self.estado.d["canteras"][alta["cantera"]] = int(clave)
+                self.estado.d["canteras"][alta["clave"]] = {k: alta[k] for k in ("uid", "cuit", "razon_social", "alias")}
                 self.tg.enviar(alta["chat"], f"✅ Listo! Desde ahora te llegan acá los pedidos de guía de Hormiserv "
                                f"para {nombre}. Respondé sobre cada pedido con la guía (link, PDF o foto) y se la "
                                "paso al chofer.")
@@ -328,19 +357,27 @@ class Bot:
 
     # ---------- canteras de terceros (Frettes y otras): la guía la hace la cantera ----------
 
-    def _cantera(self, clave):
-        return (self.flota.get("canteras") or {}).get(clave) or {"nombre": clave, "alias": []}
+    def _canteras(self):
+        """Canteras de la flota más las que se dieron de alta solas con /alta CUIT RAZÓN SOCIAL."""
+        todas = {k: dict(v) for k, v in (self.flota.get("canteras") or {}).items()}
+        for clave, reg in self.estado.d["canteras"].items():
+            base = todas.setdefault(clave, {"nombre": reg["razon_social"].title(), "alias": []})
+            base["alias"] = list(dict.fromkeys(list(base["alias"]) + reg.get("alias", [])))
+            base.update(cuit=reg["cuit"], razon_social=reg["razon_social"])
+        return todas
 
-    def _buscar_cantera(self, texto):
-        t = normalizar(texto)
-        for clave, c in (self.flota.get("canteras") or {}).items():
-            if t and (t == normalizar(c["nombre"]) or t == clave or t in (normalizar(a) for a in c["alias"])):
-                return clave
-        return None
+    def _cantera(self, clave):
+        return self._canteras().get(clave) or {"nombre": clave, "alias": []}
+
+    def _flota_con_canteras(self):
+        return dict(self.flota, canteras=self._canteras())
+
+    def _uid_cantera(self, clave):
+        return (self.estado.d["canteras"].get(clave) or {}).get("uid")
 
     def _es_respuesta_de_cantera(self, m):
         uid = m["from"]["id"]
-        claves = [k for k, v in self.estado.d["canteras"].items() if v == uid]
+        claves = [k for k, v in self.estado.d["canteras"].items() if v.get("uid") == uid]
         if not claves or m["chat"].get("type") != "private" or (m.get("text") or "").startswith("/"):
             return False
         if uid != self.admin and str(uid) not in self.estado.d["choferes"]:
@@ -356,8 +393,8 @@ class Bot:
         p["estado"] = "cantera"
         linea = " - ".join([c["tractor_dominio"], c["batea_dominio"] or "SIN BATEA", f"{c['ejes']} EJES",
                             chofer["nombre"].upper(), chofer["dni"], self._lugar(p["destino"]).upper()])
-        texto = f"Hola, buen día! Somos Hormiserv. Necesitamos guía para retirar de su cantera:\n{linea}\nGracias!"
-        destinatario = self.estado.d["canteras"].get(p["cantera"])
+        texto = f"Hola, buen día! Somos Hormiserv SRL (CUIT 30-68164173-0). Necesitamos guía para retirar de su cantera:\n{linea}\nGracias!"
+        destinatario = self._uid_cantera(p["cantera"])
         por_telegram = False
         if destinatario:
             try:
@@ -379,13 +416,13 @@ class Bot:
         self.tg.enviar(p["chat"], f"Es retiro de {nombre}: la guía la hace {nombre}. {al_chofer}", p["msg"])
         donde = (f"Se lo mandé a {nombre} por Telegram." if por_telegram
                  else "Le pasé al chofer el link de WhatsApp." if whatsapp
-                 else f"{nombre} todavía no está conectada al bot (/cantera): hay que pedírsela.")
+                 else f"{nombre} todavía no está conectada al bot (/alta con su CUIT): hay que pedírsela.")
         self.tg.enviar(self.admin, f"📋 Pedido para {nombre} de {p['nombre']}\n{linea}\n{donde}")
 
     def _de_cantera(self, m):
         """Lo que manda la cantera (link, PDF o foto de la guía) se le reenvía al chofer del pedido."""
         uid = m["from"]["id"]
-        claves = {k for k, v in self.estado.d["canteras"].items() if v == uid}
+        claves = {k for k, v in self.estado.d["canteras"].items() if v.get("uid") == uid}
         abiertos = [p for p in self.estado.d["pedidos"].values() if p["estado"] == "cantera" and p["cantera"] in claves]
         ref = (m.get("reply_to_message") or {}).get("message_id")
         p = next((x for x in abiertos if ref and x.get("cantera_msg") == ref), None)

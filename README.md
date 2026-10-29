@@ -37,21 +37,23 @@ grupos, pedidos) se guarda en la rama `estado`. `arrancar-pc.ps1` existe solo co
    - `/prueba` → hace login en el sistema y cuenta las guías de la semana.
    - `/alta <DNI de un chofer de la lista>` → hacés de chofer (sin aprobación).
    - `guía a San Martín TR21 BA15` → te muestra la guía armada (🧪 MODO PRUEBA, no se guarda).
-   - `/cantera Frettes` → hacés de Frettes; después `guía de Frettes a Tunuyán TR14 BA09`,
+   - `/alta <CUIT> <razón social>` (ej. el CUIT de Frettes y `FRETTES S.A.`) → hacés de esa cantera;
+     después `guía de Frettes a Tunuyán TR14 BA09`,
      respondé sobre el pedido que te llega con un link cualquiera y mirá cómo vuelve al "chofer".
 6. **Pasar a emitir**: con las guías de prueba bien, Settings → Variables → `EMITIR` = `1`.
 
 ## Sumar gente
 
-- **Choferes**: abren el bot, `/alta <DNI>`, vos aprobás con un botón. El DNI tiene que estar en
-  `datos/flota.json`.
+- **Choferes**: abren el bot, `/alta` con su DNI o CUIL, vos aprobás con un botón. El DNI tiene que
+  estar en `datos/flota.json`.
 - **Grupo**: creá el grupo, agregá al bot y escribí `/grupo` ahí (solo vale si lo mandás vos). En el
   grupo el bot solo toma los mensajes que dicen "guía" (o una cantera) y no contesta el resto de la
   charla. El `/alta` se manda por privado.
-- **Frettes y otras canteras**: abren el bot y mandan `/cantera Frettes`; vos aprobás. Desde ahí les
-  llegan los pedidos y lo que respondan sobre cada uno (link, PDF o foto) se le pasa al chofer.
-  Para una cantera nueva, agregala en `datos/flota.json` → `canteras` (nombre y cómo la escriben
-  los choferes) y volvé a cargar el secreto: `gh secret set FLOTA_JSON < datos/flota.json`.
+- **Frettes y otras canteras o ripieras**: abren el bot y mandan `/alta` con su CUIT y razón social,
+  ej. `/alta 30-12345678-9 ARIDOS EJEMPLO S.A.`. El bot valida el CUIT y vos aprobás. Desde ahí les
+  llegan los pedidos (con el CUIT de Hormiserv) y lo que respondan sobre cada uno (link, PDF o foto)
+  se le pasa al chofer. Los choferes la nombran por su razón social ("guía de Ejemplo a Tunuyán");
+  si la llaman distinto, sumá el alias en `datos/flota.json` → `canteras` y recargá `FLOTA_JSON`.
 - Vos (admin): `/estado`, `/pausa`, `/seguir`, `/prueba`, y botones Emitir / Cancelar en las consultas.
 
 ## Datos
