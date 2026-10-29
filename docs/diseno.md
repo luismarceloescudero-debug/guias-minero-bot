@@ -37,12 +37,18 @@ copia): camión, ejes, conductor, origen, destino, tara, neto, bruto, fecha y ho
 
 1. Chofer nuevo: `/alta <DNI>`. Si el DNI está en `datos/flota.json`, Marcelo lo aprueba con un botón.
 2. Pedido ("guía a San Martín", "de ripiera a godoy cruz TR21 BA15").
-   - "de fretes": no se emite (la guía la hace Frettes). Se confirma el conjunto igual que siempre
-     y el bot le pide la guía a Frettes con la línea `TRACTOR - BATEA - EJES - CHOFER - DNI - DESTINO`:
-     por Telegram si Frettes tiene `telegram_id` en `flota.json` (lo que Frettes responda sobre ese
-     mensaje, link o PDF, se le reenvía al chofer), y si no, con un link `wa.me` de WhatsApp con el
-     mensaje ya escrito para que el chofer lo mande con un toque. Sin contacto cargado, avisa a Marcelo.
-     El bot no puede mandar WhatsApp solo: haría falta la API de WhatsApp Business (Meta).
+   - Retiro en una cantera de terceros ("de fretes", y las que se agreguen en `flota.canteras`):
+     no se emite, la guía la hace la cantera. Se confirma el conjunto igual que siempre y el bot le
+     pide la guía con la línea `TRACTOR - BATEA - EJES - CHOFER - DNI - DESTINO`. La cantera se
+     conecta sola con `/cantera <nombre>` (Marcelo aprueba); lo que responda sobre ese mensaje (link,
+     PDF o foto) se le reenvía al chofer. Si no está conectada y tiene `whatsapp` en la flota, el
+     chofer recibe un link `wa.me` con el mensaje escrito; si no, se avisa a Marcelo.
+   - Telegram identifica por cuenta, no por número: un bot no puede escribirle a un teléfono, la
+     persona tiene que abrir el bot una vez.
+   - Grupo: solo los que Marcelo habilita con `/grupo`. Se toman los mensajes con "guía" o con una
+     cantera; el resto de la charla se ignora. Los botones solo los puede tocar quien corresponde.
+   - Pruebas con un solo teléfono: Marcelo puede darse `/alta` como chofer y `/cantera` como
+     Frettes sin aprobación.
    - Con TR y BA explícitos: se emite.
    - Sin conjunto: se le propone al chofer el habitual (botones Sí / Otro) o se le pregunta.
 3. Antes de guardar se valida: ejes ↔ tara/neto/bruto, batea dada de baja, patentes, DNI,

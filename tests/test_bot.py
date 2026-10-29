@@ -104,8 +104,8 @@ class TestPedidos(unittest.TestCase):
 
     def test_frettes(self):
         p = interpretar("guia de fretes a Tunuyan TR 14 batea 09", FLOTA)
-        self.assertTrue(p.frettes)
-        self.assertEqual(p.destino, "tunuyan")
+        self.assertEqual((p.cantera, p.destino), ("frettes", "tunuyan"))
+        self.assertIsNone(interpretar("guía a tunuyán", FLOTA).cantera)
 
     def test_patentes_directas_y_batea_de_baja(self):
         p = interpretar("guia a chimbas AD291BF AF378DN", FLOTA)
@@ -188,10 +188,11 @@ class TestFlujo(unittest.TestCase):
         self.bot.procesar(msg(CHOFER, "guia de fretes a Tunuyan TR 14 batea 09"))
         self.assertEqual(self.sis.creadas, [])
         self.assertIn("LEE010 - LLM991 - 5 EJES - CHOFER EJEMPLO 1 - 90000001 - TUNUYÁN", self.tg.a(ADMIN)[-1]["texto"])
-        self.assertIn("Marcelo", self.tg.a(CHOFER)[-1]["texto"])  # sin contacto de Frettes cargado
+        self.assertIn("Marcelo", self.tg.a(CHOFER)[-1]["texto"])  # Frettes todavía no se conectó
 
     def test_frettes_confirma_conjunto_y_manda_link_whatsapp(self):
-        self.bot.flota = dict(FLOTA, frettes={"telegram_id": None, "whatsapp": "+54 9 261 555-1234"})
+        self.bot.flota = dict(FLOTA, canteras={"frettes": dict(FLOTA["canteras"]["frettes"],
+                                                               whatsapp="+54 9 261 555-1234")})
         self.alta()
         self.bot.procesar(msg(CHOFER, "voy a buscar de fretes a tunuyan", 8))
         pregunta = self.tg.a(CHOFER)[-1]["texto"]
@@ -202,18 +203,65 @@ class TestFlujo(unittest.TestCase):
         self.assertIn("AD031FG%20-%20AE933RF", al_chofer)
         self.assertEqual(self.sis.creadas, [])
 
-    def test_frettes_por_telegram_y_respuesta_al_chofer(self):
+    def test_frettes_se_conecta_y_su_respuesta_llega_al_chofer(self):
         FRETTES = 3000
-        self.bot.flota = dict(FLOTA, frettes={"telegram_id": FRETTES, "whatsapp": ""})
+        self.bot.procesar(msg(FRETTES, "/cantera Frettes"))
+        self.assertNotIn("frettes", self.estado.d["canteras"])  # falta que Marcelo apruebe
+        self.bot.procesar(boton(FRETTES, f"cant_ok:{FRETTES}"))  # Frettes no puede aprobarse solo
+        self.assertNotIn("frettes", self.estado.d["canteras"])
+        self.bot.procesar(boton(ADMIN, f"cant_ok:{FRETTES}"))
+        self.assertEqual(self.estado.d["canteras"]["frettes"], FRETTES)
+
         self.alta()
         self.bot.procesar(msg(CHOFER, "guia de fretes a tunuyan TR14 BA09", 9))
         self.assertIn("LEE010 - LLM991", self.tg.a(FRETTES)[-1]["texto"])
         pedido = self.estado.d["pedidos"][f"{CHOFER}:9"]
         respuesta = msg(FRETTES, "https://transporteminero.mendoza.gov.ar/guiadownload/abc", 40)
-        respuesta["message"]["reply_to_message"] = {"message_id": pedido["frettes_msg"]}
+        respuesta["message"]["reply_to_message"] = {"message_id": pedido["cantera_msg"]}
         self.bot.procesar(respuesta)
         self.assertIn((FRETTES, 40, CHOFER, 9), self.tg.copiados)
-        self.assertEqual(pedido["estado"], "frettes_respondido")
+        self.assertEqual(pedido["estado"], "cantera_respondio")
+
+    def test_marcelo_prueba_solo_como_chofer_y_como_frettes(self):
+        self.bot.procesar(msg(ADMIN, "/alta 90000001"))
+        self.bot.procesar(msg(ADMIN, "/cantera frettes"))
+        self.bot.procesar(msg(ADMIN, "guia de fretes a tunuyan TR14 BA09", 11))
+        pedido = self.estado.d["pedidos"][f"{ADMIN}:11"]
+        self.assertIn("LEE010 - LLM991", next(m["texto"] for m in self.tg.a(ADMIN) if "cantera:" in m["texto"]))
+        respuesta = msg(ADMIN, "https://transporteminero.mendoza.gov.ar/guiadownload/xyz", 12)
+        respuesta["message"]["reply_to_message"] = {"message_id": pedido["cantera_msg"]}
+        self.bot.procesar(respuesta)
+        self.assertEqual(pedido["estado"], "cantera_respondio")
+        # Un mensaje suelto de Marcelo sigue siendo un pedido, no una respuesta de Frettes
+        self.bot.procesar(msg(ADMIN, "guia a san martin TR21 BA15", 13))
+        self.assertEqual(len(self.sis.creadas), 1)
+
+    def test_grupo(self):
+        GRUPO = -100
+        def en_grupo(uid, texto, mid):
+            u = msg(uid, texto, mid)
+            u["message"]["chat"] = {"id": GRUPO, "type": "supergroup"}
+            return u
+        self.alta("90000003")
+        self.bot.procesar(en_grupo(CHOFER, "guia a san martin TR21 BA15", 20))
+        self.assertEqual(self.sis.creadas, [])  # grupo no autorizado
+        self.bot.procesar(en_grupo(CHOFER, "/grupo", 21))
+        self.assertNotIn(GRUPO, self.estado.d["grupos"])  # solo Marcelo lo autoriza
+        self.bot.procesar(en_grupo(ADMIN, "/grupo", 22))
+        n = len(self.tg.a(GRUPO))
+        self.bot.procesar(en_grupo(CHOFER, "Km 123456 hs 4500 a San Martín", 23))
+        self.bot.procesar(en_grupo(4444, "guia a tunuyan", 24))  # sin alta
+        self.assertEqual(len(self.tg.a(GRUPO)), n)  # la charla del grupo no se contesta
+        self.bot.procesar(en_grupo(CHOFER, "guia a san martin TR21 BA15", 25))
+        self.assertEqual(len(self.sis.creadas), 1)
+        self.assertIn("guiadownload", self.tg.a(GRUPO)[-1]["texto"])
+
+    def test_boton_ajeno_no_hace_nada(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia a tunuyan", 30))
+        self.bot.procesar(boton(5555, f"si:{CHOFER}:30"))
+        self.assertEqual(self.sis.creadas, [])
+        self.assertEqual(self.estado.d["pedidos"][f"{CHOFER}:30"]["estado"], "confirmar_conjunto")
 
     def test_destino_sin_guia_previa_va_a_mano(self):
         self.alta("90000003")
