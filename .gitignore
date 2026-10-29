@@ -1,0 +1,7 @@
+# Secretos y datos reales: nunca al repo
+.env
+datos/flota.json
+estado/
+privado/
+__pycache__/
+*.pyc
