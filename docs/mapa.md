@@ -14,3 +14,4 @@
 | `.github/workflows/tests.yml` | Tests en cada PR |
 | `arrancar-pc.ps1` | Corre el bot en la PC escuchando sin pausa |
 | `tests/test_bot.py` | Tests del intérprete, del armado de guías y del flujo completo con dobles |
+| `docs/marca/` | Avatar del bot, foto del grupo y el script que los dibuja |
