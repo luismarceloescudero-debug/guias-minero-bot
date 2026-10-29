@@ -30,7 +30,10 @@ con la última guía del tractor y después **pisa todos los campos del viaje** 
 copia): camión, ejes, conductor, origen, destino, tara, neto, bruto, fecha y hora.
 
 - **Origen**: se toma de la última guía con esa dirección de origen (trae mina y mineral).
-- **Destino**: se toma de la última guía a ese destino. Si nunca se emitió una guía a ese
+- **Destino**: la dirección se toma de la última guía a ese destino (mejor una que ya tenga bien el
+  departamento). **Provincia y departamento salen de `flota.lugares`**, nunca de la copia: el 29/10
+  la última guía a San Martín tenía departamento "Godoy Cruz" arrastrado de copia en copia. Antes de
+  emitir se valida provincia, departamento y que la dirección corresponda al destino. Si nunca se emitió una guía a ese
   destino, el bot no inventa: consulta a Marcelo.
 
 ## Flujo
