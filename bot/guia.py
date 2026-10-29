@@ -63,8 +63,10 @@ def armar(base, g_origen, g_destino, conjunto, chofer, flota, cargas, camiones, 
     camion = g.setdefault("camion", {})
     camion["patentePrincipal"] = conjunto["tractor_dominio"]
     camion["patenteAcoplado"] = conjunto.get("batea_dominio") or ""
-    camion["camionPropioId"] = camion_propio_id(
-        camiones, conjunto["tractor_dominio"], conjunto.get("batea_dominio")) or ""
+    propio = camion_propio_id(camiones, conjunto["tractor_dominio"], conjunto.get("batea_dominio"))
+    # Propio o terceros da igual (Marcelo, 29/10): si no está en Mis Camiones va como contratado, patentes a mano
+    camion["tipo"] = "propio" if propio else "contratado"
+    camion["camionPropioId"] = propio or ""
 
     g["nombreApellido"] = chofer["nombre"].upper()
     g["dni"] = chofer["dni"]
@@ -121,8 +123,9 @@ def validar(g, flota, conjunto, chofer, ahora=None, lugar_destino=None):
         errores.append(f"La batea {acoplado} está dada de baja.")
     if int(conjunto["ejes"]) > 4 and not RE_PATENTE.match(acoplado):
         errores.append("Con más de 4 ejes hace falta la patente de la batea.")
-    if not (g.get("camion") or {}).get("camionPropioId"):
-        errores.append(f"El tractor {g.get('dominio')} no aparece en Mis Camiones.")
+    camion = g.get("camion") or {}
+    if camion.get("tipo") == "propio" and not camion.get("camionPropioId"):
+        errores.append(f"El tractor {g.get('dominio')} figura como propio pero no está en Mis Camiones.")
     if g.get("dni") != chofer["dni"] or not g.get("nombreApellido"):
         errores.append("Conductor mal cargado.")
     if g.get("limiteCarga"):
@@ -141,7 +144,8 @@ def resumen(g, conjunto, origen_nombre, destino_nombre):
     ba = f" – {conjunto['batea']} ({conjunto['batea_dominio']})" if conjunto.get("batea") else ""
     return (
         f"Chofer: {g.get('nombreApellido')} (DNI {g.get('dni')})\n"
-        f"Conjunto: {conjunto['tractor']} ({conjunto['tractor_dominio']}){ba}\n"
+        f"Conjunto: {conjunto['tractor']} ({conjunto['tractor_dominio']}){ba} · "
+        f"{'propio' if (g.get('camion') or {}).get('tipo') == 'propio' else 'terceros (no está en Mis Camiones)'}\n"
         f"Ejes: {g.get('cantidadEjes')} · Tara {g.get('tara')} · Neto {g.get('pesoNeto')} · Bruto {g.get('peso')} tn\n"
         f"{origen_nombre} → {destino_nombre}\n"
         f"Origen: {g.get('direccionOrigen') or g.get('origen')}\n"

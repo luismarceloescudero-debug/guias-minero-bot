@@ -96,3 +96,13 @@ con `PUT /guia/<id>`, corriendo otra vez el horario. La web permite editar mient
 `ahora - movimiento <= 5 h` (`editable()` del listado). El id queda en `estado.guia_ensayo`. No suma al
 tope diario. Al terminar se vuelve a `ENSAYO=0`; la guía de ensayo queda con los datos de la última prueba.
 
+## Flota y propios (planilla de Marcelo, 29/10/2026)
+
+- Cada tractor tiene su conjunto actual (`batea`) y su chofer (`chofer`, DNI). Si el pedido no trae
+  tractor, se usa el del chofer; si tiene dos (Torres: TR18 y TR14) se le pregunta. Si trae tractor sin
+  batea, la batea sale del conjunto.
+- VL11 (OJV377, 2 ejes): 7 / 8 / 15 tn.
+- Propio o terceros da igual: sin "Mis Camiones" la guía va como `contratado` con las patentes a mano.
+- Los propios se actualizan por Telegram (`/conjunto`, `/batea`, `/baja`, `/tractor`): quedan en
+  `estado.flota_cambios` y se aplican sobre la flota base con `aplicar_cambios`.
+
