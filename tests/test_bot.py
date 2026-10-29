@@ -1,0 +1,230 @@
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from bot import guia as G
+from bot.flujo import Bot, Estado
+from bot.pedidos import cargar_flota, interpretar
+
+FLOTA = cargar_flota(Path(__file__).resolve().parent.parent / "datos" / "flota.ejemplo.json")
+ADMIN, CHOFER = 1000, 2000
+AYER = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()[:19] + ".000Z"
+
+
+def guia_previa(dominio, acoplado, origen, destino, depto, **extra):
+    g = {"_id": "viejo" + dominio, "createdAt": AYER, "dominio": dominio, "cantidadEjes": 5,
+         "camion": {"tipo": "Propio", "patentePrincipal": dominio, "patenteAcoplado": acoplado,
+                    "camionPropioId": "x"},
+         "nombreApellido": "OTRO CHOFER", "dni": "11111111", "origen": "CANTERA",
+         "direccionOrigen": origen, "mineral": {"_id": "m1", "nombre": "ARIDOS"},
+         "provinciaDestino": "MENDOZA", "depto": depto, "localidadDestino": depto, "destino": destino,
+         "solicitadoPor": "HORMISERV SRL", "tara": 17, "pesoNeto": 25, "peso": 42,
+         "precinto": "123", "diaMovimiento": AYER, "horaMovimiento": "08:00", "nro1": "DIA1"}
+    g.update(extra)
+    return g
+
+
+GUIAS = [
+    guia_previa("AD291BF", "AC815JC", "RN7 KM 1072", "RN7 LATERAL SUR KM1002", "SAN MARTIN"),
+    guia_previa("AD031FG", "AE933RF", "PRIMITIVO DE LA RETA 540", "RN40 KM78", "TUNUYAN"),
+    guia_previa("AD031FG", "AE933RF", "RN7 KM 1072", "RN40 KM78", "TUNUYAN",
+                dni="90000001", nombreApellido="CHOFER EJEMPLO UNO COMPLETO"),
+]
+CAMIONES = [{"_id": "cam21", "patentePrincipal": "AD291BF", "patenteAcoplado": ""},
+            {"_id": "cam20", "patentePrincipal": "AD031FG", "patenteAcoplado": "AE933RF"}]
+CARGAS = [{"nEjes": 5, "carga": 30}, {"nEjes": 6, "carga": 32}, {"nEjes": 2, "carga": 10}]
+
+
+class FakeTG:
+    def __init__(self):
+        self.enviados = []
+
+    def enviar(self, chat_id, texto, responder_a=None, botones=None):
+        self.enviados.append({"chat": chat_id, "texto": texto, "botones": botones})
+
+    def responder_boton(self, *a, **k):
+        pass
+
+    def quitar_botones(self, *a, **k):
+        pass
+
+    def a(self, chat):
+        return [m for m in self.enviados if m["chat"] == chat]
+
+
+class FakeSistema:
+    def __init__(self):
+        self.creadas = []
+
+    def login(self):
+        return {"_id": "u1", "estado": 1}
+
+    def guias(self, dias=60):
+        return list(GUIAS)
+
+    def cargas(self):
+        return CARGAS
+
+    def camiones(self):
+        return CAMIONES
+
+    def crear(self, g):
+        self.creadas.append(g)
+        return "nuevo123"
+
+    def link(self, i):
+        return f"https://transporteminero.mendoza.gov.ar/guiadownload/{i}"
+
+
+def msg(uid, texto, mid=1):
+    return {"message": {"message_id": mid, "from": {"id": uid, "first_name": "X"},
+                        "chat": {"id": uid, "type": "private"}, "text": texto}}
+
+
+def boton(uid, data):
+    return {"callback_query": {"id": "q", "from": {"id": uid}, "data": data,
+                               "message": {"chat": {"id": uid}, "message_id": 99}}}
+
+
+class TestPedidos(unittest.TestCase):
+    def test_origen_y_destino(self):
+        p = interpretar("Necesito guía de ripiera a godoy cruz porfa", FLOTA)
+        self.assertEqual((p.origen, p.destino), ("lujan", "godoy_cruz"))
+
+    def test_internos_y_tildes(self):
+        p = interpretar("Guía a San Martín TR 21 batea 9", FLOTA)
+        self.assertEqual((p.destino, p.tractor, p.batea), ("san_martin", "TR21", "BA09"))
+        self.assertTrue(p.conjunto_explicito)
+
+    def test_frettes(self):
+        p = interpretar("guia de fretes a Tunuyan TR 14 batea 09", FLOTA)
+        self.assertTrue(p.frettes)
+        self.assertEqual(p.destino, "tunuyan")
+
+    def test_patentes_directas_y_batea_de_baja(self):
+        p = interpretar("guia a chimbas AD291BF AF378DN", FLOTA)
+        self.assertEqual((p.tractor, p.destino), ("TR21", "san_juan"))
+        self.assertTrue(p.avisos)
+
+    def test_no_es_pedido(self):
+        self.assertIsNone(interpretar("Km 123456 hs 4500", FLOTA))
+
+    def test_vl11_sin_batea(self):
+        p = interpretar("guia vl11 a tunuyan", FLOTA)
+        self.assertTrue(p.conjunto_explicito)
+
+
+class TestGuia(unittest.TestCase):
+    def test_pisa_pesos_de_la_copia_con_6_ejes(self):
+        c = {"tractor": "TR21", "tractor_dominio": "AD291BF", "ejes": 6, "batea": "BA15",
+             "batea_dominio": "AC815JC", "origen_defecto": "lujan"}
+        base, go, gd = G.buscar_plantillas(GUIAS, FLOTA, c, "lujan", "tunuyan")
+        chofer = {"nombre": "Chofer Prueba", "dni": "90000003"}
+        g = G.armar(base, go, gd, c, chofer, FLOTA, CARGAS, CAMIONES)
+        self.assertEqual((g["tara"], g["pesoNeto"], g["peso"], g["cantidadEjes"]), (18, 27, 45, 6))
+        self.assertEqual(g["_id"], "")
+        self.assertNotIn("createdAt", g)
+        self.assertEqual(g["destino"], "RN40 KM78")
+        self.assertEqual(g["direccionOrigen"], "RN7 KM 1072")
+        self.assertEqual((g["dni"], g["nombreApellido"]), ("90000003", "CHOFER PRUEBA"))
+        self.assertEqual(g["camion"]["camionPropioId"], "cam21")
+        self.assertEqual(g["precinto"], "")
+        self.assertEqual(G.validar(g, FLOTA, c, chofer), [])
+
+    def test_detecta_pesos_mal(self):
+        c = {"tractor": "TR21", "tractor_dominio": "AD291BF", "ejes": 6, "batea": "BA15",
+             "batea_dominio": "AC815JC"}
+        g = G.armar(GUIAS[0], GUIAS[0], GUIAS[0], c, {"nombre": "A", "dni": "1"}, FLOTA, CARGAS, CAMIONES)
+        g["tara"], g["pesoNeto"], g["peso"] = 17, 25, 42
+        self.assertTrue(any("Tara" in e for e in G.validar(g, FLOTA, c, {"nombre": "A", "dni": "1"})))
+
+
+class TestFlujo(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.estado = Estado(Path(self.tmp.name) / "estado.json")
+        self.tg, self.sis = FakeTG(), FakeSistema()
+        self.bot = Bot(self.tg, self.sis, FLOTA, self.estado, ADMIN, emitir=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def alta(self, dni="90000001"):
+        self.bot.procesar(msg(CHOFER, f"/alta {dni}"))
+        self.bot.procesar(boton(ADMIN, f"alta_ok:{CHOFER}"))
+
+    def test_sin_alta_no_pide(self):
+        self.bot.procesar(msg(CHOFER, "guia a tunuyan TR21 BA15"))
+        self.assertIn("/alta", self.tg.a(CHOFER)[-1]["texto"])
+        self.assertEqual(self.sis.creadas, [])
+
+    def test_conjunto_habitual_se_confirma_y_emite(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "Guía a Tunuyán porfa", 5))
+        pregunta = self.tg.a(CHOFER)[-1]
+        self.assertIn("TR20 con BA20", pregunta["texto"])
+        self.assertEqual(self.sis.creadas, [])
+        self.bot.procesar(boton(CHOFER, f"si:{CHOFER}:5"))
+        self.assertEqual(len(self.sis.creadas), 1)
+        g = self.sis.creadas[0]
+        self.assertEqual((g["dominio"], g["camion"]["patenteAcoplado"], g["tara"]), ("AD031FG", "AE933RF", 17))
+        self.assertEqual(g["nombreApellido"], "CHOFER EJEMPLO UNO COMPLETO")  # nombre completo de guías previas
+        self.assertIn("guiadownload/nuevo123", self.tg.a(CHOFER)[-1]["texto"])
+
+    def test_conjunto_explicito_emite_directo(self):
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guia a san martin TR21 BA15"))
+        self.assertEqual(len(self.sis.creadas), 1)
+        self.assertEqual(self.sis.creadas[0]["cantidadEjes"], 6)
+
+    def test_frettes_no_emite(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia de fretes a Tunuyan TR 14 batea 09"))
+        self.assertEqual(self.sis.creadas, [])
+        self.assertIn("Frettes", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_destino_sin_guia_previa_va_a_mano(self):
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guia a chimbas TR21 BA15"))
+        self.assertEqual(self.sis.creadas, [])
+        self.assertIn("a mano", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_modo_prueba_no_guarda(self):
+        self.bot.emitir = False
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guia a san martin TR21 BA15"))
+        self.assertEqual(self.sis.creadas, [])
+        self.assertIn("MODO PRUEBA", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_pausa_consulta_y_admin_aprueba(self):
+        self.alta("90000003")
+        self.bot.procesar(msg(ADMIN, "/pausa"))
+        self.bot.procesar(msg(CHOFER, "guia a san martin TR21 BA15", 7))
+        self.assertEqual(self.sis.creadas, [])
+        self.bot.procesar(boton(ADMIN, f"emitir:{CHOFER}:7"))
+        self.assertEqual(len(self.sis.creadas), 1)
+
+    def test_chofer_no_puede_aprobar_por_admin(self):
+        self.alta("90000003")
+        self.bot.procesar(msg(ADMIN, "/pausa"))
+        self.bot.procesar(msg(CHOFER, "guia a san martin TR21 BA15", 7))
+        self.bot.procesar(boton(CHOFER, f"emitir:{CHOFER}:7"))
+        self.assertEqual(self.sis.creadas, [])
+
+    def test_otro_conjunto_por_texto(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia a tunuyan", 3))
+        self.bot.procesar(boton(CHOFER, f"otro:{CHOFER}:3"))
+        self.bot.procesar(msg(CHOFER, "TR21 BA15", 4))
+        self.assertEqual(self.sis.creadas[0]["dominio"], "AD291BF")
+
+    def test_colgado_emitiendo_no_se_reintenta(self):
+        self.estado.d["pedidos"]["k"] = {"estado": "emitiendo", "nombre": "X", "texto": "t",
+                                         "creado": datetime.now(G.ART).isoformat()}
+        self.bot.revisar_colgados()
+        self.assertEqual(self.estado.d["pedidos"]["k"]["estado"], "revisar")
+
+
+if __name__ == "__main__":
+    unittest.main()
