@@ -10,7 +10,8 @@ Diseño completo: [docs/diseno.md](docs/diseno.md) · Mapa del código: [docs/ma
 ## Puesta en marcha (una sola vez)
 
 1. **Crear el bot**: en Telegram, hablale a `@BotFather` → `/newbot` → guardá el token.
-2. **Tu ID**: escribile `/id` a tu bot después del paso 4 (o usá `@userinfobot`).
+2. **Tu ID**: escribile a `@userinfobot` en Telegram; el número que te da va en `ADMIN_CHAT_ID`.
+   Escribile también `/start` a tu bot, para que pueda mandarte mensajes.
 3. **Secretos del repo** (Settings → Secrets and variables → Actions, o con `gh`):
 
    ```bash
@@ -22,7 +23,8 @@ Diseño completo: [docs/diseno.md](docs/diseno.md) · Mapa del código: [docs/ma
    ```
 
    `gh secret set` pide el valor sin mostrarlo. La clave no queda en ningún archivo.
-4. **Probar**: Actions → `bot` → Run workflow (primero con "Solo probar si el sitio responde").
+4. **Probar**: `gh workflow enable bot.yml` (quedó desactivado hasta tener los secretos) y
+   Actions → `bot` → Run workflow (primero con "Solo probar si el sitio responde").
    Después mandale `/prueba` al bot: hace login y cuenta las guías de la semana.
 5. **Pasar a emitir**: cuando las guías de prueba que te muestra el bot estén bien,
    creá la variable `EMITIR=1` (Settings → Variables), o `gh variable set EMITIR --body 1`.
