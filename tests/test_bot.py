@@ -65,7 +65,7 @@ class FakeSistema:
     def login(self):
         return {"_id": "u1", "estado": 1}
 
-    def guias(self, dias=60):
+    def guias(self, n=200):
         return list(GUIAS)
 
     def cargas(self):
@@ -284,6 +284,14 @@ class TestFlujo(unittest.TestCase):
         self.alta("90000003")
         self.bot.procesar(msg(CHOFER, "guia a san martin TR21 BA15"))
         self.assertEqual(len(self.sis.creadas), 1)  # guía propia, no pedido a la ripiera
+
+    def test_prueba_muestra_cada_paso(self):
+        self.sis.version = lambda: {"version": "2026.10.06"}
+        self.bot.procesar(msg(ADMIN, "/prueba"))
+        texto = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("✅ Guías: 3 leídas", texto)
+        self.assertIn("✅ Mis Camiones: 2 registrados", texto)
+        self.assertIn("6 ejes: 32 tn", texto)
 
     def test_boton_ajeno_no_hace_nada(self):
         self.alta()
