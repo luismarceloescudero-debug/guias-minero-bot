@@ -15,7 +15,7 @@ ESPERANDO = EN_CHARLA + ("consultar_admin",)
 AYUDA_ALTA = ("Para darte de alta:\n"
               "• Chofer: /alta y tu DNI o CUIL, ej: /alta 12345678\n"
               "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.")
-AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, ej. /prueba guía a Tunuyán TR32 Martinez, arma una guía REAL y la emite si tocás Emitir)\n"
+AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, ej. /prueba guía a Tunuyán TR32 Martinez, emite una guía REAL al instante)\n"
                "Propios: /flota · /conjunto TR18 BA14 Torres · /batea BA23 AB123CD · /baja BA14 · "
                "/tractor TR40 AB123CD 6\n"
                "Para probar vos mismo: /alta <DNI de la lista> (hacés de chofer) y "
@@ -297,7 +297,7 @@ class Bot:
         return lineas
 
     def _prueba_real(self, uid, chat, arg, m):
-        """/prueba <pedido>: arma una guía de verdad y la emite solo si Marcelo toca Emitir."""
+        """/prueba <pedido>: arma una guía de verdad y la emite directo, sin confirmaciones."""
         pedido = interpretar(arg, self._flota_con_canteras())
         if not pedido or not pedido.destino or not pedido.tractor:
             return self.tg.enviar(chat, "Para una prueba real decime destino, tractor y chofer, "
@@ -517,7 +517,8 @@ class Bot:
             return self._pedir_confirmacion(p, chofer, c, hola)
         if p["cantera"]:
             return self._pedir_a_cantera(p, chofer, c)
-        return self._emitir(p, chofer)
+        # /prueba <pedido> de Marcelo: guía real sin confirmaciones (solo frenan las validaciones de la guía)
+        return self._emitir(p, chofer, aprobado=bool(p.get("prueba")))
 
     def _pedir_confirmacion(self, p, chofer, c, hola):
         """Nada se emite ni se pide a una cantera sin que el que pidió confirme chofer, conjunto y viaje."""
@@ -680,10 +681,6 @@ class Bot:
 
         if self.ensayo:
             return self._guardar_ensayo(p, g, texto, editar=bool(de_ensayo))
-
-        if p.get("prueba") and not aprobado:  # /prueba <pedido>: guía real, pero solo con el toque de Marcelo
-            return self._consultar(p, "🧪 PRUEBA REAL: si tocás Emitir, esta guía se guarda en el sistema de verdad.",
-                                   texto)
 
         if not aprobado:
             hace_30 = datetime.now(timezone.utc) - timedelta(minutes=30)
