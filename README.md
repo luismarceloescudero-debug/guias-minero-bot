@@ -11,9 +11,28 @@ Diseño completo: [docs/diseno.md](docs/diseno.md) · Mapa del código: [docs/ma
 
 ## Dónde corre
 
-En **GitHub Actions** (la nube de GitHub): no depende de ninguna PC prendida. Revisa Telegram cada
-15 min, lunes a sábado de 7 a 19:45 (`.github/workflows/bot.yml`). El estado (choferes, canteras,
-grupos, pedidos) se guarda en la rama `estado`. `arrancar-pc.ps1` existe solo como alternativa.
+En **GitHub Actions** (la nube de GitHub): no depende de ninguna PC prendida. Lo arranca el
+**despertador de Cloudflare** (`cloudflare/`): cada minuto mira si hay mensajes nuevos en Telegram y, si
+hay y el bot no está corriendo, arranca el workflow `bot`. El bot contesta en 1–2 minutos. GitHub lo
+corre además una vez por hora como respaldo (su cron solo no es confiable). El estado (choferes,
+canteras, grupos, pedidos) se guarda en la rama `estado`. `arrancar-pc.ps1` queda como alternativa.
+
+### Instalar el despertador (una vez)
+
+1. Cuenta gratis en Cloudflare: <https://dash.cloudflare.com/sign-up>.
+2. Token de GitHub solo para este repo: <https://github.com/settings/personal-access-tokens/new> →
+   *Repository access*: **Only select repositories** → `guias-minero-bot` → *Permissions* →
+   **Actions: Read and write** → Generate. Copialo (se ve una sola vez).
+3. En una terminal, dentro de `cloudflare/`:
+   ```
+   npx wrangler@4.150.0 login
+   npx wrangler@4.150.0 deploy
+   npx wrangler@4.150.0 secret put TELEGRAM_TOKEN
+   npx wrangler@4.150.0 secret put GITHUB_TOKEN
+   ```
+   `secret put` pide el valor sin mostrarlo (el token de BotFather y el de GitHub del paso 2).
+4. Abrí `https://guias-minero-despertador.<tu-subdominio>.workers.dev/`: muestra qué haría ahora
+   (`nada`, `arrancado`, `esperar` o `error` con el motivo).
 
 ## Puesta en marcha (una sola vez)
 

@@ -2,9 +2,10 @@ name: bot
 
 on:
   schedule:
-    # Cada 15 min, lunes a sábado, 7:00 a 19:45 hora argentina (UTC-3).
-    # ~1350 min/mes: entra en los 2000 gratis de un repo privado.
-    - cron: "*/15 10-22 * * 1-6"
+    # Respaldo: una vez por hora, lunes a sábado, 7 a 19 h (UTC-3). El que arranca el bot de verdad es el
+    # despertador de Cloudflare (cloudflare/worker.js), cada minuto y solo si hay mensajes: el cron de
+    # GitHub se atrasa o se saltea (el 29/10 corrió 1 vez de ~16).
+    - cron: "5 10-22 * * 1-6"
   workflow_dispatch:
     inputs:
       solo_red:
