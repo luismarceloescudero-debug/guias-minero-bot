@@ -144,10 +144,12 @@ class Bot:
              "creado": datetime.now(G.ART).isoformat(),
              "destino": pedido.destino, "origen": pedido.origen, "tractor": pedido.tractor,
              "batea": pedido.batea, "cantera": pedido.cantera, "avisos": pedido.avisos,
-             # Pedido completo (nombra chofer, conjunto y destino, sin nada raro): no se pregunta.
-             # Con pocos datos, el bot completa lo que falta y pide confirmación.
-             "confirmado": bool(pedido.chofer_dni and pedido.conjunto_explicito and pedido.destino
-                                and not pedido.avisos),
+             # Pedido completo (chofer, conjunto y destino, sin nada raro): no se pregunta. El chofer cuenta
+             # como dado si lo nombra, o si pide para sí mismo con un tractor que no es de otro chofer
+             # (Marcelo no: su cuenta está vinculada a un chofer solo para probar). Con pocos datos, confirma.
+             "confirmado": bool(pedido.conjunto_explicito and pedido.destino and not pedido.avisos
+                                and (pedido.chofer_dni or (uid != self.admin and self._tractor_es_suyo(
+                                    pedido.tractor, de_la_guia["dni"])))),
              "estado": "nuevo"}
         self.estado.d["pedidos"][clave] = p
         self._avanzar(p)
@@ -464,6 +466,10 @@ class Bot:
         self.tg.responder_boton(q["id"])
 
     # ---------- lógica del pedido ----------
+
+    def _tractor_es_suyo(self, tractor, dni):
+        asignado = (self.flota["tractores"].get(tractor or "") or {}).get("chofer")
+        return asignado in (None, dni)
 
     def _pedido_abierto(self, uid):
         abiertos = [p for p in self.estado.d["pedidos"].values() if p["uid"] == uid and p["estado"] in ESPERANDO]

@@ -55,7 +55,8 @@ copia): camión, ejes, conductor, origen, destino, tara, neto, bruto, fecha y ho
      cantera (CUIT y razón social) sin aprobación.
    - El chofer de la guía es el que nombra el pedido (nombre, apellido o DNI); si no nombra a nadie,
      el dueño de la cuenta. Sin TR/BA se usa el conjunto habitual de ese chofer o se pregunta.
-   - **Pedido completo** (nombra chofer, TR, BA y destino, sin avisos): se emite directo. **Con pocos
+   - **Pedido completo** (TR, BA y destino, sin avisos, y el chofer nombrado o el propio chofer pidiendo con un
+     tractor que no es de otro): se emite directo. **Con pocos
      datos** se confirma antes de emitir (o de pedirla a una cantera): chofer con DNI, conjunto con
      dominios y ejes, origen → destino, con botones Sí / Otro chofer / Otro conjunto. Si el tractor es el
      habitual de otro chofer, se avisa y se ofrece "Va <ese chofer>". Caso real del 29/10: la cuenta

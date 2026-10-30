@@ -443,6 +443,18 @@ class TestFlujo(unittest.TestCase):
         self.assertIn("TR21 AD291BF: terceros (está registrado sin AC815JC", texto)
         self.assertIn("TR14 LEE010: terceros", texto)
 
+    def test_chofer_que_pide_con_su_conjunto_sale_directo(self):
+        self.alta("90000001")  # en la flota de ejemplo el TR20 es de este chofer
+        self.bot.procesar(msg(CHOFER, "guía a San Martín TR20 BA20", 120))
+        self.assertEqual(len(self.sis.creadas), 1)
+        self.assertEqual(self.sis.creadas[0]["dni"], "90000001")
+
+    def test_chofer_con_tractor_de_otro_confirma(self):
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guía a San Martín TR20 BA20", 121))  # TR20 es de 90000001
+        self.assertEqual(self.sis.creadas, [])
+        self.assertIn("suele ir con", self.tg.a(CHOFER)[-1]["texto"])
+
     def test_boton_ajeno_no_hace_nada(self):
         self.alta()
         self.bot.procesar(msg(CHOFER, "guia a tunuyan", 30))
