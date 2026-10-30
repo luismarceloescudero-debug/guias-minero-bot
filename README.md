@@ -104,7 +104,13 @@ Iniciar en el bot nuevo.
   patente) da de baja una batea vendida y la saca de su conjunto; `/tractor TR40 AB123CD 6` agrega un
   tractor. Se guardan en el estado del bot, encima de `datos/flota.json`. No tocan Mis Camiones del
   sistema: un camión que no esté ahí sale como **terceros** (contratado) con las patentes a mano.
-- Vos (admin): `/estado`, `/pausa`, `/seguir`, `/prueba`, y botones Emitir / Cancelar en las consultas.
+- Vos (admin): `/estado`, `/pausa`, `/seguir`, botones Emitir / Cancelar en las consultas, y:
+  - `/prueba`: revisa sitio, login, guías, Mis Camiones y límites, y cómo sale cada tractor (propio
+    con su batea, propio con la batea a mano, o terceros). No crea nada.
+  - `/prueba guía a Tunuyán TR32 Martinez`: **prueba real**. Arma la guía y te la muestra con
+    **Emitir / Cancelar**; con Emitir se guarda de verdad (aunque `EMITIR` esté en 0) y te llega el
+    resumen, el link y el **PDF**.
+- Toda guía emitida llega con el resumen, el link y el PDF adjunto (`guia-<ID>.pdf`).
 
 ## Datos
 
