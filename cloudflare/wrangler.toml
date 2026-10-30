@@ -1,0 +1,10 @@
+name = "guias-minero-despertador"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+
+# Cada minuto (el cron de Cloudflare es puntual; el de GitHub no)
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+REPO = "luismarceloescudero-debug/guias-minero-bot"

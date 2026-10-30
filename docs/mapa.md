@@ -10,8 +10,9 @@
 | `bot/telegram.py` | Cliente mínimo de la Bot API de Telegram |
 | `datos/flota.json` | Flota real (fuera de git; secreto `FLOTA_JSON`) |
 | `datos/flota.ejemplo.json` | Misma estructura con DNIs inventados (tests) |
-| `.github/workflows/bot.yml` | Corre el bot cada 15 min y guarda el estado en la rama `estado` |
+| `.github/workflows/bot.yml` | Corre el bot (lo arranca el despertador; respaldo cada hora) y guarda el estado en la rama `estado` |
 | `.github/workflows/tests.yml` | Tests en cada PR |
 | `arrancar-pc.ps1` | Corre el bot en la PC escuchando sin pausa |
 | `tests/test_bot.py` | Tests del intérprete, del armado de guías y del flujo completo con dobles |
 | `docs/marca/` | Avatar del bot, foto del grupo y el script que los dibuja |
+| `cloudflare/` | Despertador: Worker que cada minuto arranca el bot si hay mensajes en Telegram (y sus tests) |

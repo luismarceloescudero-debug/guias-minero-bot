@@ -106,3 +106,13 @@ tope diario. Al terminar se vuelve a `ENSAYO=0`; la guía de ensayo queda con lo
 - Los propios se actualizan por Telegram (`/conjunto`, `/batea`, `/baja`, `/tractor`): quedan en
   `estado.flota_cambios` y se aplican sobre la flota base con `aplicar_cambios`.
 
+## Despertador en Cloudflare (30/10/2026)
+
+El cron de GitHub Actions no es confiable: el 29/10, de ~16 corridas programadas hubo 1 (con 1,5 h de
+atraso) y el 30/10 ninguna hasta las 9. Un Worker de Cloudflare con cron cada minuto llama a
+`getUpdates` **sin offset** (no confirma nada) y, si hay mensajes y no hay una corrida activa del
+workflow `bot`, la arranca con `workflow_dispatch`. Latencia: 1–2 min. Solo arranca corridas cuando
+hay mensajes, para cuidar los 2000 min/mes gratis del repo privado. El cron de GitHub queda cada hora
+como respaldo. Se descartó el webhook de Telegram porque deshabilita `getUpdates` y obligaba a guardar
+los mensajes en Cloudflare.
+
