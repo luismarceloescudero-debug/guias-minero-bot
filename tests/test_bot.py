@@ -154,7 +154,8 @@ class TestGuia(unittest.TestCase):
         self.assertEqual(g["destino"], "RN40 KM78")
         self.assertEqual(g["direccionOrigen"], "RN7 KM 1072")
         self.assertEqual((g["dni"], g["nombreApellido"]), ("90000003", "CHOFER PRUEBA"))
-        self.assertEqual(g["camion"]["camionPropioId"], "cam21")
+        # AD291BF está en Mis Camiones sin remolque: con BA15 va como terceros (el sistema rechaza el propio)
+        self.assertEqual((g["camion"]["tipo"], g["camion"]["camionPropioId"]), ("contratado", ""))
         self.assertEqual(g["precinto"], "")
         self.assertEqual(G.validar(g, FLOTA, c, chofer), [])
 
@@ -439,7 +440,7 @@ class TestFlujo(unittest.TestCase):
         self.bot.procesar(msg(ADMIN, "/prueba"))
         texto = self.tg.a(ADMIN)[-1]["texto"]
         self.assertIn("TR20 AD031FG: propio con AE933RF", texto)
-        self.assertIn("TR21 AD291BF: propio (registrado sin AC815JC", texto)
+        self.assertIn("TR21 AD291BF: terceros (está registrado sin AC815JC", texto)
         self.assertIn("TR14 LEE010: terceros", texto)
 
     def test_boton_ajeno_no_hace_nada(self):
