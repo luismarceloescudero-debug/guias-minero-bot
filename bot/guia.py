@@ -36,13 +36,14 @@ def buscar_plantillas(guias, flota, conjunto, origen, destino):
 
 
 def camion_propio_id(camiones, tractor, batea):
-    """Id del camión de "Mis Camiones": primero el conjunto exacto, si no el del tractor."""
+    """Id del camión de "Mis Camiones" solo si está registrado con ESA batea (o es sin batea, ej. VL11).
+    Con "propio" el sistema toma el remolque del registro: un tractor registrado sin remolque (la web no
+    deja la misma batea en dos tractores) da HTTP 400 "Con más de 4 ejes, la segunda patente es
+    obligatoria" (30/10, TR18). En ese caso no hay id y la guía va como terceros con las patentes a mano."""
     def patentes(c):
         return {str(v).upper() for v in c.values() if isinstance(v, str)}
     exacto = [c for c in camiones if tractor in patentes(c) and (batea is None or batea in patentes(c))]
-    solo_tractor = [c for c in camiones if tractor in patentes(c)]
-    elegido = (exacto or solo_tractor or [None])[0]
-    return (elegido or {}).get("_id")
+    return (exacto[0] if exacto else {}).get("_id")
 
 
 def carga_maxima(cargas, ejes):

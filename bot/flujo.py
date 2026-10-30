@@ -290,7 +290,7 @@ class Bot:
             if ba and any(ba in patentes(c) for c in con_tractor):
                 estado = f"propio con {ba}"
             elif con_tractor:
-                estado = f"propio (registrado sin {ba}: la batea va a mano)" if ba else "propio"
+                estado = f"terceros (está registrado sin {ba}; como propio el sistema la rechaza)" if ba else "propio"
             else:
                 estado = "terceros (no está en Mis Camiones)"
             lineas.append(f"• {k} {t['dominio']}: {estado}")
@@ -705,9 +705,11 @@ class Bot:
         try:
             guia_id = self.sistema.crear(g)
         except ErrorSistema as e:
-            p["estado"], p["motivo"] = "revisar", f"crear: {e}"[:500]
+            rechazada = ": HTTP 4" in str(e)  # 4xx: el sistema la rechazó, seguro que no se creó
+            p["estado"], p["motivo"] = ("rechazada" if rechazada else "revisar"), f"crear: {e}"[:500]
             self.estado.guardar()
-            self.tg.enviar(self.admin, f"❌ Falló al guardar la guía de {p['nombre']}: {e}\n"
+            self.tg.enviar(self.admin, f"❌ El sistema rechazó la guía de {p['nombre']} (no se creó): {e}" if rechazada
+                           else f"❌ Falló al guardar la guía de {p['nombre']}: {e}\n"
                            "Fijate en el sistema si se creó igual; no la reintento.")
             return self.tg.enviar(p["chat"], "Hubo un problema con el sistema. Marcelo lo revisa.", p["msg"])
         p["estado"], p["guia_id"] = "emitida", guia_id
