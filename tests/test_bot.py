@@ -48,6 +48,9 @@ class FakeTG:
     def copiar(self, desde_chat, message_id, chat_id, responder_a=None):
         self.copiados.append((desde_chat, message_id, chat_id, responder_a))
 
+    def enviar_documento(self, chat_id, url, titulo=None, responder_a=None):
+        self.documentos = getattr(self, "documentos", []) + [(chat_id, url)]
+
     def responder_boton(self, *a, **k):
         pass
 
@@ -421,6 +424,25 @@ class TestFlujo(unittest.TestCase):
         self.assertEqual(otro.flota["tractores"]["TR18"]["batea"], "BA23")
         self.bot.procesar(msg(CHOFER, "/batea BA24 AB124CD"))  # un chofer no puede
         self.assertNotIn("BA24", self.bot.flota["bateas"])
+
+    def test_prueba_real_solo_emite_con_el_toque_y_manda_el_pdf(self):
+        self.bot.emitir = False  # aunque el bot esté en modo prueba, /prueba <pedido> es real
+        self.bot.procesar(msg(ADMIN, "/prueba guía a Tunuyán TR32 dni 90000003", 110))
+        self.assertEqual(self.sis.creadas, [])  # no sale sin el toque
+        consulta = self.tg.a(ADMIN)[-1]
+        self.assertIn("PRUEBA REAL", consulta["texto"])
+        self.assertIn("TR32 (AF878MF) – BA14 (AB108XC)", consulta["texto"])
+        self.bot.procesar(boton(ADMIN, f"emitir:{ADMIN}:110"))
+        self.assertEqual(len(self.sis.creadas), 1)
+        self.assertIn((ADMIN, "https://transporteminero.mendoza.gov.ar/guiadownload/nuevo123"), self.tg.documentos)
+
+    def test_prueba_sin_pedido_muestra_cada_tractor(self):
+        self.sis.version = lambda: {"version": "x"}
+        self.bot.procesar(msg(ADMIN, "/prueba"))
+        texto = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("TR20 AD031FG: propio con AE933RF", texto)
+        self.assertIn("TR21 AD291BF: propio (registrado sin AC815JC", texto)
+        self.assertIn("TR14 LEE010: terceros", texto)
 
     def test_boton_ajeno_no_hace_nada(self):
         self.alta()

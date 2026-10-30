@@ -15,7 +15,7 @@ ESPERANDO = EN_CHARLA + ("consultar_admin",)
 AYUDA_ALTA = ("Para darte de alta:\n"
               "• Chofer: /alta y tu DNI o CUIL, ej: /alta 12345678\n"
               "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.")
-AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba\n"
+AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, ej. /prueba guía a Tunuyán TR32 Martinez, arma una guía REAL y la emite si tocás Emitir)\n"
                "Propios: /flota · /conjunto TR18 BA14 Torres · /batea BA23 AB123CD · /baja BA14 · "
                "/tractor TR40 AB123CD 6\n"
                "Para probar vos mismo: /alta <DNI de la lista> (hacés de chofer) y "
@@ -191,7 +191,7 @@ class Bot:
             lineas += [f"• {p['nombre']}: {p['texto']!r} ({p['estado']})" for p in abiertos]
             return self.tg.enviar(chat, "\n".join(lineas))
         if cmd == "/prueba":
-            return self._prueba(chat)
+            return self._prueba_real(uid, chat, arg, m) if arg.strip() else self._prueba(chat)
         return self.tg.enviar(chat, AYUDA_ADMIN)
 
     # ---------- propios: mantener la flota al día desde Telegram ----------
@@ -273,8 +273,49 @@ class Bot:
                 lineas.append(f"✅ {nombre}: {paso()}")
             except (ErrorSistema, KeyError, TypeError, AttributeError) as e:
                 lineas.append(f"❌ {nombre}: {e}")
-                break
+                return self.tg.enviar(chat, "\n".join(lineas))
+        lineas += ["", "Cómo sale cada tractor (Mis Camiones):"] + self._tractores_en_mis_camiones()
+        lineas += ["", "Para una prueba real: /prueba guía a Tunuyán TR32 Martinez"]
         return self.tg.enviar(chat, "\n".join(lineas))
+
+    def _tractores_en_mis_camiones(self):
+        camiones = self.sistema.camiones()
+        def patentes(c):
+            return {str(v).upper() for v in c.values() if isinstance(v, str)}
+        lineas = []
+        for k in sorted(self.flota["tractores"]):
+            t = self.flota["tractores"][k]
+            ba = self.flota["bateas"].get(t.get("batea") or "")
+            con_tractor = [c for c in camiones if t["dominio"] in patentes(c)]
+            if ba and any(ba in patentes(c) for c in con_tractor):
+                estado = f"propio con {ba}"
+            elif con_tractor:
+                estado = f"propio (registrado sin {ba}: la batea va a mano)" if ba else "propio"
+            else:
+                estado = "terceros (no está en Mis Camiones)"
+            lineas.append(f"• {k} {t['dominio']}: {estado}")
+        return lineas
+
+    def _prueba_real(self, uid, chat, arg, m):
+        """/prueba <pedido>: arma una guía de verdad y la emite solo si Marcelo toca Emitir."""
+        pedido = interpretar(arg, self._flota_con_canteras())
+        if not pedido or not pedido.destino or not pedido.tractor:
+            return self.tg.enviar(chat, "Para una prueba real decime destino, tractor y chofer, "
+                                  "ej: /prueba guía a Tunuyán TR32 Martinez")
+        dni = (pedido.chofer_dni or (self.flota["tractores"].get(pedido.tractor) or {}).get("chofer")
+               or self.estado.d["choferes"].get(str(uid)))
+        chofer = chofer_por_dni(self.flota, dni) if dni else None
+        if not chofer:
+            return self.tg.enviar(chat, "¿Quién maneja? Agregá el nombre o el DNI del chofer al /prueba.")
+        clave = f"{chat}:{m['message_id']}"
+        p = {"clave": clave, "chat": chat, "msg": m["message_id"], "uid": uid, "dni_cuenta": dni,
+             "saludo": (m["from"].get("first_name") or "").split(" ")[0], "dni": chofer["dni"],
+             "nombre": chofer["nombre"], "texto": arg, "creado": datetime.now(G.ART).isoformat(),
+             "destino": pedido.destino, "origen": pedido.origen, "tractor": pedido.tractor, "batea": pedido.batea,
+             "cantera": pedido.cantera, "avisos": pedido.avisos, "confirmado": True, "prueba": True,
+             "estado": "nuevo"}
+        self.estado.d["pedidos"][clave] = p
+        return self._avanzar(p)
 
     @staticmethod
     def _resumen_guias(guias):
@@ -586,7 +627,8 @@ class Bot:
         p["estado"], p["motivo"] = "consultar_admin", motivo[:500]
         self.tg.enviar(self.admin, f"❓ {motivo}\nPedido de {p['nombre']}: {p['texto']!r}\n\n{detalle}".strip(),
                        botones=[[("✅ Emitir", f"emitir:{p['clave']}"), ("❌ Cancelar", f"cancelar:{p['clave']}")]])
-        return self.tg.enviar(p["chat"], "Recibido. Marcelo tiene que revisar este pedido, te aviso.", p["msg"])
+        if p["chat"] != self.admin:
+            return self.tg.enviar(p["chat"], "Recibido. Marcelo tiene que revisar este pedido, te aviso.", p["msg"])
 
     def _a_mano(self, p, motivo):
         p["estado"], p["motivo"] = "a_mano", motivo[:500]  # queda en el estado para revisarlo sin Telegram
@@ -639,6 +681,10 @@ class Bot:
         if self.ensayo:
             return self._guardar_ensayo(p, g, texto, editar=bool(de_ensayo))
 
+        if p.get("prueba") and not aprobado:  # /prueba <pedido>: guía real, pero solo con el toque de Marcelo
+            return self._consultar(p, "🧪 PRUEBA REAL: si tocás Emitir, esta guía se guarda en el sistema de verdad.",
+                                   texto)
+
         if not aprobado:
             hace_30 = datetime.now(timezone.utc) - timedelta(minutes=30)
             reciente = G.ultima(guias, lambda x: x.get("dominio") == c["tractor_dominio"]
@@ -652,7 +698,7 @@ class Bot:
             if p["avisos"]:
                 return self._consultar(p, "El pedido trae algo raro.", texto)
 
-        if not self.emitir:
+        if not self.emitir and not p.get("prueba"):
             p["estado"] = "prueba"
             self.tg.enviar(self.admin, "🧪 MODO PRUEBA – esta guía NO se guardó:\n\n" + texto)
             return self.tg.enviar(p["chat"], "Recibido. (Bot en prueba: Marcelo carga la guía.)", p["msg"])
@@ -673,6 +719,7 @@ class Bot:
         link = self.sistema.link(guia_id)
         # Siempre va el resumen con el link, para controlar lo que salió (sobre todo si no se preguntó antes)
         self.tg.enviar(p["chat"], f"✅ Guía emitida\n{texto}\n{link}", p["msg"])
+        self.tg.enviar_documento(p["chat"], link, f"Guía {guia_id} – {p['nombre']}", p["msg"])  # el PDF
         if p["chat"] != self.admin:
             self.tg.enviar(self.admin, f"✅ Guía emitida\n{texto}\n{link}")
 
