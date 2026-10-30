@@ -99,7 +99,8 @@ Iniciar en el bot nuevo.
   llegan los pedidos (con el CUIT de Hormiserv) y lo que respondan sobre cada uno (link, PDF o foto)
   se le pasa al chofer. Los choferes la nombran por su razón social ("guía de Ejemplo a Tunuyán");
   si la llaman distinto, sumá el alias en `datos/flota.json` → `canteras` y recargá `FLOTA_JSON`.
-- **Propios** (vos, por privado): `/flota` muestra los conjuntos; `/conjunto TR18 BA14 Torres` cambia el
+- **Propios** (vos, por privado): `/flota` muestra los conjuntos; `/chofer 33765886 SANTIAGO MUÑOZ` agrega o
+  corrige un chofer (si un `/alta` falla, el bot te avisa con el DNI que escribió); `/conjunto TR18 BA14 Torres` cambia el
   conjunto (y el chofer, si lo nombrás); `/batea BA23 AB123CD` agrega una batea; `/baja BA14` (o la
   patente) da de baja una batea vendida y la saca de su conjunto; `/tractor TR40 AB123CD 6` agrega un
   tractor. Se guardan en el estado del bot, encima de `datos/flota.json`. No tocan Mis Camiones del

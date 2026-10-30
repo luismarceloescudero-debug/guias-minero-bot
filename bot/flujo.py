@@ -16,7 +16,8 @@ AYUDA_ALTA = ("Para darte de alta:\n"
               "• Chofer: /alta y tu DNI o CUIL, ej: /alta 12345678\n"
               "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.")
 AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, ej. /prueba guía a Tunuyán TR32 Martinez, emite una guía REAL al instante)\n"
-               "Propios: /flota · /conjunto TR18 BA14 Torres · /batea BA23 AB123CD · /baja BA14 · "
+               "Propios: /flota · /chofer 33765886 SANTIAGO MUÑOZ · /conjunto TR18 BA14 Torres · "
+               "/batea BA23 AB123CD · /baja BA14 · "
                "/tractor TR40 AB123CD 6\n"
                "Para probar vos mismo: /alta <DNI de la lista> (hacés de chofer) y "
                "/alta <CUIT> <razón social> (hacés de cantera, ej. Frettes).\n"
@@ -171,7 +172,7 @@ class Bot:
             return self._alta(uid, chat, arg, m)
         if uid != self.admin:
             return self.tg.enviar(chat, "Comando no disponible.")
-        if cmd in ("/flota", "/conjunto", "/batea", "/baja", "/tractor"):
+        if cmd in ("/flota", "/conjunto", "/batea", "/baja", "/tractor", "/chofer"):
             return self._propios(chat, cmd, arg)
         if cmd == "/pausa":
             self.estado.d["pausa"] = True
@@ -232,6 +233,12 @@ class Bot:
             if ba not in f["bateas"]:
                 return self.tg.enviar(chat, "Decime la batea vendida, ej: /baja BA14 o /baja AB108XC")
             cambio = {"op": "baja", "ba": ba}
+        elif cmd == "/chofer":
+            dni = re.search(r"\b\d{1,2}\.?\d{3}\.?\d{3}\b", arg)
+            nombre = " ".join(re.sub(r"[\d.]+", " ", arg).split()).upper()
+            if not dni or len(nombre.split()) < 2:
+                return self.tg.enviar(chat, "Decime DNI y nombre y apellido, ej: /chofer 33765886 SANTIAGO MUÑOZ")
+            cambio = {"op": "chofer", "dni": re.sub(r"\D", "", dni.group(0)), "nombre": nombre}
         else:  # /tractor
             ejes = re.search(r"\b([2-9])\b", re.sub(r"[A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{3}", " ", sin_internos))
             if not tr or not patente or not ejes:
@@ -347,7 +354,12 @@ class Bot:
     def _alta_chofer(self, uid, chat, dni, m):
         chofer = chofer_por_dni(self.flota, dni)
         if not chofer:
-            return self.tg.enviar(chat, "Ese DNI no está en la lista de choferes. Avisale a Marcelo.")
+            if uid != self.admin:
+                quien = " ".join(x for x in (m["from"].get("first_name"), m["from"].get("last_name")) if x)
+                self.tg.enviar(self.admin, f"⚠️ «{quien}» quiso darse de alta con DNI {dni} y no está en la lista de "
+                               f"choferes.\nSi es chofer: /chofer {dni} NOMBRE APELLIDO, y que mande /alta de nuevo.")
+            return self.tg.enviar(chat, "Ese DNI no está en la lista de choferes. Ya le avisé a Marcelo: cuando te "
+                                  "agregue, mandá /alta de nuevo.")
         if self.estado.d["choferes"].get(str(uid)) == chofer["dni"]:
             return self.tg.enviar(chat, f"Ya estás dado de alta, {chofer['nombre'].title()}.")
         if uid == self.admin:  # Marcelo probando: sin aprobación

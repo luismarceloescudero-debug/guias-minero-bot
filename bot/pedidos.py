@@ -172,6 +172,12 @@ def aplicar_cambios(flota, cambios):
             for t in f["tractores"].values():
                 if t.get("batea") == c["ba"]:
                     t.pop("batea")
+        elif op == "chofer":
+            ya = next((x for x in f["choferes"] if x["dni"] == c["dni"]), None)
+            if ya:
+                ya["nombre"] = c["nombre"]
+            else:
+                f["choferes"].append({"nombre": c["nombre"], "dni": c["dni"]})
         elif op == "conjunto" and c["tr"] in f["tractores"]:
             t = f["tractores"][c["tr"]]
             if c.get("ba"):
