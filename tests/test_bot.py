@@ -425,15 +425,13 @@ class TestFlujo(unittest.TestCase):
         self.bot.procesar(msg(CHOFER, "/batea BA24 AB124CD"))  # un chofer no puede
         self.assertNotIn("BA24", self.bot.flota["bateas"])
 
-    def test_prueba_real_solo_emite_con_el_toque_y_manda_el_pdf(self):
+    def test_prueba_real_emite_directo_y_manda_el_pdf(self):
         self.bot.emitir = False  # aunque el bot esté en modo prueba, /prueba <pedido> es real
         self.bot.procesar(msg(ADMIN, "/prueba guía a Tunuyán TR32 dni 90000003", 110))
-        self.assertEqual(self.sis.creadas, [])  # no sale sin el toque
-        consulta = self.tg.a(ADMIN)[-1]
-        self.assertIn("PRUEBA REAL", consulta["texto"])
-        self.assertIn("TR32 (AF878MF) – BA14 (AB108XC)", consulta["texto"])
-        self.bot.procesar(boton(ADMIN, f"emitir:{ADMIN}:110"))
-        self.assertEqual(len(self.sis.creadas), 1)
+        self.assertEqual(len(self.sis.creadas), 1)  # sin confirmaciones
+        aviso = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("Guía emitida", aviso)
+        self.assertIn("TR32 (AF878MF) – BA14 (AB108XC)", aviso)
         self.assertIn((ADMIN, "https://transporteminero.mendoza.gov.ar/guiadownload/nuevo123"), self.tg.documentos)
 
     def test_prueba_sin_pedido_muestra_cada_tractor(self):

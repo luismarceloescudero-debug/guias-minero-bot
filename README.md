@@ -107,9 +107,9 @@ Iniciar en el bot nuevo.
 - Vos (admin): `/estado`, `/pausa`, `/seguir`, botones Emitir / Cancelar en las consultas, y:
   - `/prueba`: revisa sitio, login, guías, Mis Camiones y límites, y cómo sale cada tractor (propio
     con su batea, propio con la batea a mano, o terceros). No crea nada.
-  - `/prueba guía a Tunuyán TR32 Martinez`: **prueba real**. Arma la guía y te la muestra con
-    **Emitir / Cancelar**; con Emitir se guarda de verdad (aunque `EMITIR` esté en 0) y te llega el
-    resumen, el link y el **PDF**.
+  - `/prueba guía a Tunuyán TR32 Martinez`: **prueba real, sin confirmaciones**. Emite la guía de verdad
+    al instante (aunque `EMITIR` esté en 0, sin tope diario ni control de duplicados) y te llega el
+    resumen, el link y el **PDF**. Solo la frenan las validaciones (pesos, departamento, conductor).
 - Toda guía emitida llega con el resumen, el link y el PDF adjunto (`guia-<ID>.pdf`).
 
 ## Datos
