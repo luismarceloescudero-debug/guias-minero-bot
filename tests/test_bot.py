@@ -455,6 +455,16 @@ class TestFlujo(unittest.TestCase):
         self.assertEqual(self.sis.creadas, [])
         self.assertIn("suele ir con", self.tg.a(CHOFER)[-1]["texto"])
 
+    def test_alta_con_dni_desconocido_avisa_y_se_agrega_con_chofer(self):
+        self.bot.procesar(msg(CHOFER, "/alta 33.111.222"))
+        self.assertIn("Ya le avisé a Marcelo", self.tg.a(CHOFER)[-1]["texto"])
+        self.assertIn("DNI 33111222", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(msg(ADMIN, "/chofer 33.111.222 Santiago Muñoz"))
+        self.assertIn({"nombre": "SANTIAGO MUÑOZ", "dni": "33111222"}, self.bot.flota["choferes"])
+        self.bot.procesar(msg(CHOFER, "/alta 33111222"))
+        self.bot.procesar(boton(ADMIN, f"alta_ok:{CHOFER}"))
+        self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "33111222")
+
     def test_boton_ajeno_no_hace_nada(self):
         self.alta()
         self.bot.procesar(msg(CHOFER, "guia a tunuyan", 30))
