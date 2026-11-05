@@ -60,6 +60,22 @@ class FakeTG:
     def a(self, chat):
         return [m for m in self.enviados if m["chat"] == chat]
 
+    def comandos(self, scope, lista):
+        if getattr(self, "falla_menu", False):
+            raise RuntimeError("Telegram setMyCommands: HTTP 400")
+        self.menus = getattr(self, "menus", []) + [(scope, lista)]
+
+
+class FakeGitHub:
+    def __init__(self, falla=False):
+        self.issues, self.falla = [], falla
+
+    def crear_issue(self, titulo, cuerpo, etiquetas=()):
+        if self.falla:
+            raise RuntimeError("GitHub issues: HTTP 403 b'sin permiso'")
+        self.issues.append((titulo, cuerpo, list(etiquetas)))
+        return f"https://github.com/x/y/issues/{len(self.issues)}"
+
 
 class FakeSistema:
     def __init__(self):
@@ -410,6 +426,7 @@ class TestFlujo(unittest.TestCase):
     def test_actualizar_propios_por_telegram(self):
         self.bot.procesar(msg(ADMIN, "/batea BA23 AB123CD"))
         self.bot.procesar(msg(ADMIN, "/conjunto TR18 BA23 90000006"))
+        self.assertIn("Conjunto: TR18 (AB042SY) + BA23 (AB123CD)", self.tg.a(ADMIN)[-1]["texto"])
         self.bot.procesar(msg(ADMIN, "/baja AB108XC"))
         self.bot.procesar(msg(ADMIN, "/tractor TR40 AC999ZZ 6"))
         f = self.bot.flota
@@ -419,7 +436,8 @@ class TestFlujo(unittest.TestCase):
         self.assertIn("AB108XC", f["bateas_de_baja"])
         self.assertNotIn("batea", f["tractores"]["TR14"])  # la batea vendida se saca del conjunto
         self.assertEqual((f["tractores"]["TR40"]["dominio"], f["tractores"]["TR40"]["ejes"]), ("AC999ZZ", 6))
-        self.assertIn("TR18 (AB042SY) + BA23 (AB123CD)", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertIn("Tractor agregado: TR40 (AC999ZZ) + sin batea · 6 ejes · sin chofer",
+                      self.tg.a(ADMIN)[-1]["texto"])
         # Los cambios quedan en el estado: otra corrida del bot los ve igual
         otro = Bot(self.tg, self.sis, FLOTA, self.estado, ADMIN)
         self.assertEqual(otro.flota["tractores"]["TR18"]["batea"], "BA23")
@@ -555,3 +573,144 @@ class TestFlujo(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestComandosNuevos(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.estado = Estado(Path(self.tmp.name) / "estado.json")
+        self.tg, self.gh = FakeTG(), FakeGitHub()
+        self.bot = Bot(self.tg, FakeSistema(), FLOTA, self.estado, ADMIN, emitir=True, github=self.gh)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def alta(self, dni="90000001"):
+        self.bot.procesar(msg(CHOFER, f"/alta {dni}"))
+        self.bot.procesar(boton(ADMIN, f"alta_ok:{CHOFER}"))
+
+    def test_menu_de_comandos_por_scope_y_solo_si_cambia(self):
+        self.assertTrue(self.bot.cargar_menu())
+        (s1, todos), (s2, admin) = self.tg.menus
+        self.assertEqual(s1, {"type": "default"})
+        self.assertEqual(s2, {"type": "chat", "chat_id": ADMIN})
+        self.assertEqual([c for c, _ in todos], ["start", "alta", "id", "mejora"])
+        self.assertEqual([c for c, _ in admin], ["start", "alta", "id", "mejora", "estado", "flota", "chofer",
+                                                 "tractor", "batea", "conjunto", "baja", "pausa", "seguir", "prueba"])
+        self.assertTrue(all(0 < len(d) <= 256 and c.islower() for c, d in admin))
+        # Otra corrida con el mismo menú no lo vuelve a mandar
+        otro = Bot(self.tg, FakeSistema(), FLOTA, Estado(self.estado.ruta), ADMIN)
+        self.assertFalse(otro.cargar_menu())
+        self.assertEqual(len(self.tg.menus), 2)
+
+    def test_menu_que_falla_no_corta_y_se_reintenta(self):
+        self.tg.falla_menu = True
+        self.assertFalse(self.bot.cargar_menu())
+        self.assertNotIn("menu_hash", self.estado.d)
+        self.tg.falla_menu = False
+        self.assertTrue(self.bot.cargar_menu())
+
+    def test_tractor_con_batea_y_chofer_en_un_mensaje(self):
+        self.bot.procesar(msg(ADMIN, "/batea BA23 AB123CD"))
+        self.bot.procesar(msg(ADMIN, "/tractor TR40 AB124CD 6 BA23 Ejemplo"))  # "Ejemplo" nombra a todos
+        self.assertIn("coincide con más de un chofer", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(msg(ADMIN, "/tractor TR40 AB124CD 6 BA23 90000006"))
+        t = self.bot.flota["tractores"]["TR40"]
+        self.assertEqual((t["dominio"], t["ejes"], t["batea"], t["chofer"]), ("AB124CD", 6, "BA23", "90000006"))
+        respuesta = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertTrue(respuesta.startswith("✅ Tractor agregado: TR40 (AB124CD) + BA23 (AB123CD) · 6 ejes · "
+                                             "Chofer Ejemplo 6"))
+        self.assertNotIn("TR14", respuesta)  # una línea, no la flota entera
+        # Corregir el mismo tractor dice "actualizado" y conserva batea y chofer
+        self.bot.procesar(msg(ADMIN, "/tractor TR40 AB124CD 5"))
+        self.assertIn("Tractor actualizado: TR40 (AB124CD) + BA23 (AB123CD) · 5 ejes · Chofer Ejemplo 6",
+                      self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_tractor_con_chofer_por_nombre(self):
+        flota = dict(FLOTA, choferes=FLOTA["choferes"] + [{"nombre": "PEDRO TORRES", "dni": "33000111"}])
+        bot = Bot(self.tg, FakeSistema(), flota, self.estado, ADMIN)
+        bot.procesar(msg(ADMIN, "/tractor TR41 AB125CD 6 BA20 con Torres"))
+        t = bot.flota["tractores"]["TR41"]
+        self.assertEqual((t["batea"], t["chofer"]), ("BA20", "33000111"))
+        self.assertIn("Pedro Torres", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_tractor_con_batea_o_chofer_desconocidos_no_se_guarda(self):
+        self.bot.procesar(msg(ADMIN, "/tractor TR40 AB124CD 6 BA77"))
+        self.assertIn("No conozco la batea BA77", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(msg(ADMIN, "/tractor TR40 AB124CD 6 BA20 Gutierrez"))
+        self.assertIn("No encuentro al chofer «GUTIERREZ»", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertNotIn("TR40", self.bot.flota["tractores"])
+        self.assertEqual(self.estado.d["flota_cambios"], [])
+
+    def test_chofer_confirma_en_una_linea(self):
+        self.bot.procesar(msg(ADMIN, "/chofer 33.765.886 Santiago Muñoz"))
+        self.assertEqual(self.tg.a(ADMIN)[-1]["texto"],
+                         "✅ Chofer agregado: SANTIAGO MUÑOZ (DNI 33765886). Ya puede darse de alta con /alta 33765886")
+        self.bot.procesar(msg(ADMIN, "/chofer 33765886 Santiago Muñoz Perez"))
+        self.assertIn("Chofer corregido: SANTIAGO MUÑOZ PEREZ", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(msg(ADMIN, "/chofer 90000001 Chofer Ejemplo Uno"))
+        self.assertIn("Chofer corregido", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_mejora_de_chofer_avisa_al_admin_y_crea_issue(self):
+        self.alta("90000001")
+        self.bot.procesar(msg(CHOFER, "/mejora que el bot me mande la guía también por mail a la oficina", 40))
+        self.assertEqual(self.tg.a(CHOFER)[-1]["texto"], "Recibido, se lo pasé a Marcelo.")
+        titulo, cuerpo, etiquetas = self.gh.issues[0]
+        self.assertEqual(titulo, "que el bot me mande la guía también…")
+        self.assertIn("que el bot me mande la guía también por mail a la oficina", cuerpo)
+        self.assertIn("chofer Chofer Ejemplo 1", cuerpo)
+        self.assertIn("Fecha:", cuerpo)
+        self.assertEqual(etiquetas, ["mejora"])
+        aviso = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("Pedido de mejora de chofer Chofer Ejemplo 1", aviso)
+        self.assertIn("https://github.com/x/y/issues/1", aviso)
+
+    def test_mejora_de_cantera_y_del_admin(self):
+        self.bot.procesar(msg(3000, "/alta 30-71234567-1 FRETTES S.A."))
+        self.bot.procesar(boton(ADMIN, "cant_ok:3000"))
+        self.bot.procesar(msg(3000, "/mejora mandar los pedidos con el número de remito"))
+        self.assertEqual(self.tg.a(3000)[-1]["texto"], "Recibido, se lo pasé a Marcelo.")
+        self.assertIn("cantera FRETTES S.A.", self.gh.issues[0][1])
+        self.bot.procesar(msg(ADMIN, "/mejora avisar a la mañana cuántas guías salieron ayer"))
+        self.assertIn("Mejora registrada. Anotado en GitHub: https://github.com/x/y/issues/2",
+                      self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_mejora_si_falla_github_igual_avisa(self):
+        self.bot.github = FakeGitHub(falla=True)
+        self.alta("90000001")
+        self.bot.procesar(msg(CHOFER, "/mejora algo"))
+        self.assertEqual(self.tg.a(CHOFER)[-1]["texto"], "Recibido, se lo pasé a Marcelo.")
+        aviso = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("«algo»", aviso)
+        self.assertIn("No pude anotarlo en GitHub", aviso)
+
+    def test_mejora_sin_alta_o_sin_texto(self):
+        self.bot.procesar(msg(CHOFER, "/mejora quiero algo"))
+        self.assertIn("primero tenés que estar dado de alta", self.tg.a(CHOFER)[-1]["texto"])
+        self.alta("90000001")
+        self.bot.procesar(msg(CHOFER, "/mejora"))
+        self.assertIn("Contame qué querés cambiar", self.tg.a(CHOFER)[-1]["texto"])
+        self.assertEqual(self.gh.issues, [])
+
+    def test_start_y_ayuda_mencionan_mejora(self):
+        self.bot.procesar(msg(CHOFER, "/start"))
+        self.assertIn("/mejora", self.tg.a(CHOFER)[-1]["texto"])
+        self.bot.procesar(msg(ADMIN, "hola"))
+        texto = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("/mejora", texto)
+        self.assertIn("/tractor TR40 AB123CD 6 BA23 Torres", texto)
+
+
+class TestGitHub(unittest.TestCase):
+    def test_reintenta_sin_etiqueta_si_github_la_rechaza(self):
+        from bot.github import GitHub
+        gh, llamadas = GitHub("t", "x/y"), []
+
+        def post(titulo, cuerpo, etiquetas):
+            llamadas.append(etiquetas)
+            if etiquetas:
+                raise RuntimeError("GitHub issues: HTTP 422 b'label'")
+            return "https://github.com/x/y/issues/9"
+        gh._post_issue = post
+        self.assertEqual(gh.crear_issue("t", "c", ["mejora"]), "https://github.com/x/y/issues/9")
+        self.assertEqual(llamadas, [["mejora"], []])

@@ -1,6 +1,8 @@
 """Flujo del bot: altas, pedidos (privado o grupo), confirmación del conjunto, emisión y canteras de terceros."""
+import hashlib
 import json
 import re
+import sys
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -15,13 +17,32 @@ ESPERANDO = EN_CHARLA + ("consultar_admin",)
 AYUDA_ALTA = ("Para darte de alta:\n"
               "• Chofer: /alta y tu DNI o CUIL, ej: /alta 12345678\n"
               "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.")
+AYUDA_MEJORA = "¿Querés que el bot haga algo distinto? Mandá /mejora y contalo, ej: /mejora que me avise cuando sale la guía"
 AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, ej. /prueba guía a Tunuyán TR32 Martinez, emite una guía REAL al instante)\n"
                "Propios: /flota · /chofer 33765886 SANTIAGO MUÑOZ · /conjunto TR18 BA14 Torres · "
                "/batea BA23 AB123CD · /baja BA14 · "
-               "/tractor TR40 AB123CD 6\n"
+               "/tractor TR40 AB123CD 6 (y si querés, la batea y el chofer: /tractor TR40 AB123CD 6 BA23 Torres)\n"
+               "Pedidos de cambios al bot: /mejora y el texto (lo puede mandar cualquiera dado de alta; "
+               "te llega a vos y queda anotado en GitHub).\n"
                "Para probar vos mismo: /alta <DNI de la lista> (hacés de chofer) y "
                "/alta <CUIT> <razón social> (hacés de cantera, ej. Frettes).\n"
                "En un grupo: agregame y mandá /grupo ahí.")
+# Menú de Telegram (botón «Menú» al lado de donde se escribe). Los de todos, y los del admin solo en su chat.
+MENU_TODOS = [("start", "Cómo usar el bot"),
+              ("alta", "Darte de alta: /alta y tu DNI (o CUIT y razón social)"),
+              ("id", "Ver tu ID de Telegram"),
+              ("mejora", "Pedir un cambio en el bot: /mejora y qué querés")]
+MENU_ADMIN = MENU_TODOS + [("estado", "Modo, guías de hoy y pedidos pendientes"),
+                           ("flota", "Ver tractores, bateas y choferes"),
+                           ("chofer", "Agregar o corregir chofer: /chofer DNI NOMBRE APELLIDO"),
+                           ("tractor", "Agregar tractor: /tractor TR40 AB123CD 6 BA23 Torres"),
+                           ("batea", "Agregar batea: /batea BA23 AB123CD"),
+                           ("conjunto", "Cambiar conjunto: /conjunto TR18 BA14 Torres"),
+                           ("baja", "Dar de baja una batea: /baja BA14"),
+                           ("pausa", "Pausar la emisión automática"),
+                           ("seguir", "Reanudar la emisión automática"),
+                           ("prueba", "Probar el sistema (con un pedido: guía REAL)")]
+PALABRAS_DE_ALTA = {"CON", "SIN", "BATEA", "CHOFER", "EJES", "EJE", "DNI", "DE", "Y", "VA", "LO", "MANEJA"}
 
 
 def hoy_art():
@@ -53,8 +74,10 @@ class Estado:
 
 
 class Bot:
-    def __init__(self, tg, sistema, flota, estado, admin_id, emitir=False, max_dia=15, ensayo=False, diferido_min=60):
+    def __init__(self, tg, sistema, flota, estado, admin_id, emitir=False, max_dia=15, ensayo=False, diferido_min=60,
+                 github=None):
         self.tg, self.sistema, self.estado = tg, sistema, estado
+        self.github = github  # para anotar los /mejora como issues; None = solo se le avisa al admin
         self.flota_base = flota
         self.flota = aplicar_cambios(flota, estado.d["flota_cambios"])
         self.admin = int(admin_id)
@@ -74,6 +97,22 @@ class Bot:
                 return self._de_cantera(m)
             if m.get("text"):
                 self._mensaje(m)
+
+    def cargar_menu(self):
+        """Carga el menú de comandos en Telegram solo si cambió (hash en el estado). Un error no corta nada."""
+        menus = [({"type": "default"}, MENU_TODOS), ({"type": "chat", "chat_id": self.admin}, MENU_ADMIN)]
+        firma = hashlib.sha256(json.dumps(menus, ensure_ascii=False).encode()).hexdigest()[:16]
+        if self.estado.d.get("menu_hash") == firma:
+            return False
+        try:
+            for scope, lista in menus:
+                self.tg.comandos(scope, lista)
+        except Exception as e:  # noqa: BLE001 - sin menú el bot igual funciona
+            print(f"No pude cargar el menú de comandos: {type(e).__name__}: {e}", file=sys.stderr)
+            return False
+        self.estado.d["menu_hash"] = firma
+        self.estado.guardar()
+        return True
 
     def revisar_colgados(self):
         """Pedidos que quedaron 'emitiendo' (la corrida se cortó en el POST) o vencidos."""
@@ -160,6 +199,8 @@ class Bot:
         cmd = cmd.split("@")[0].lower()
         if cmd == "/id":
             return self.tg.enviar(chat, f"Tu ID de Telegram es {uid}")
+        if cmd == "/mejora":
+            return self._mejora(uid, chat, arg, m)
         if not privado:
             if cmd in ("/alta", "/cantera", "/start"):
                 return self.tg.enviar(chat, "Eso mandámelo por privado: tocá mi nombre y después «Enviar mensaje».",
@@ -167,7 +208,7 @@ class Bot:
             return
         if cmd == "/start":
             return self.tg.enviar(chat, "Hola! Soy el bot de guías de Hormiserv.\n" + AYUDA_ALTA +
-                                  "\nDespués, los choferes piden la guía así: guía a San Martín TR21 BA15")
+                                  "\nDespués, los choferes piden la guía así: guía a San Martín TR21 BA15\n" + AYUDA_MEJORA)
         if cmd in ("/alta", "/cantera"):
             return self._alta(uid, chat, arg, m)
         if uid != self.admin:
@@ -239,28 +280,61 @@ class Bot:
             if not dni or len(nombre.split()) < 2:
                 return self.tg.enviar(chat, "Decime DNI y nombre y apellido, ej: /chofer 33765886 SANTIAGO MUÑOZ")
             cambio = {"op": "chofer", "dni": re.sub(r"\D", "", dni.group(0)), "nombre": nombre}
-        else:  # /tractor
-            ejes = re.search(r"\b([2-9])\b", re.sub(r"[A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{3}", " ", sin_internos))
+        else:  # /tractor TR40 AB123CD 6 [BA23] [chofer por nombre, apellido o DNI]
+            sin_patentes = re.sub(r"[A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{3}", " ", sin_internos)
+            ejes = re.search(r"\b([2-9])\b", sin_patentes)
             if not tr or not patente or not ejes:
-                return self.tg.enviar(chat, "Decime interno, patente y ejes, ej: /tractor TR40 AB123CD 6")
+                return self.tg.enviar(chat, "Decime interno, patente y ejes, ej: /tractor TR40 AB123CD 6 "
+                                      "(y si querés, la batea y el chofer: /tractor TR40 AB123CD 6 BA23 Torres)")
             cambio = {"op": "tractor", "tr": tr, "dominio": patente, "ejes": int(ejes.group(1))}
+            if ba:
+                if ba not in f["bateas"]:
+                    return self.tg.enviar(chat, f"No conozco la batea {ba}. Cargala antes con /batea {ba} AB123CD")
+                cambio["ba"] = ba
+            dni, ambiguo = chofer_mencionado(sin_patentes, f)
+            resto = [w for w in re.findall(r"[A-ZÁÉÍÓÚÑ]+|\d{7,8}", re.sub(r"\b[2-9]\b", " ", sin_patentes))
+                     if w not in PALABRAS_DE_ALTA]
+            if ambiguo:
+                return self.tg.enviar(chat, f"«{' '.join(resto)}» coincide con más de un chofer: poné nombre y apellido o el DNI.")
+            if resto and not dni:
+                return self.tg.enviar(chat, f"No encuentro al chofer «{' '.join(resto)}» en la lista. "
+                                      "Agregalo antes con /chofer DNI NOMBRE APELLIDO")
+            if dni:
+                cambio["dni"] = dni
+        nuevo = cmd == "/tractor" and tr not in f["tractores"]
         cambio["cuando"] = datetime.now(G.ART).isoformat(timespec="minutes")
         self.estado.d["flota_cambios"].append(cambio)
         self.flota = aplicar_cambios(self.flota_base, self.estado.d["flota_cambios"])
-        return self.tg.enviar(chat, "✅ Listo. Así quedan los propios:\n" + self._texto_flota() +
-                              "\n\nEsto es la lista del bot. Para que salgan como propios en la guía, cargalos también "
-                              "en Mis Camiones del sistema (si no, salen como terceros).")
+        return self.tg.enviar(chat, self._confirmacion(cmd, cambio, nuevo))
+
+    def _confirmacion(self, cmd, c, nuevo):
+        """Una línea con lo que quedó (la flota entera se ve con /flota)."""
+        if cmd == "/chofer":
+            ya = any(x.get("op") == "chofer" and x["dni"] == c["dni"] for x in self.estado.d["flota_cambios"][:-1]) \
+                or chofer_por_dni(self.flota_base, c["dni"])
+            return (f"✅ Chofer {'corregido' if ya else 'agregado'}: {c['nombre']} (DNI {c['dni']}). "
+                    f"Ya puede darse de alta con /alta {c['dni']}")
+        mis_camiones = ("\nPara que salga como propio en la guía, cargalo también en Mis Camiones del sistema "
+                        "(si no, sale como terceros). Todo: /flota")
+        if cmd == "/batea":
+            return f"✅ Batea {c['ba']} ({c['dominio']}) cargada." + mis_camiones
+        if cmd == "/baja":
+            return f"✅ Batea {c['ba']} dada de baja (y sacada de su conjunto). Todo: /flota"
+        que = ("Tractor agregado" if nuevo else "Tractor actualizado") if cmd == "/tractor" else "Conjunto"
+        return f"✅ {que}: {self._linea_tractor(c['tr'])}" + mis_camiones
+
+    def _linea_tractor(self, k):
+        f = self.flota
+        t = f["tractores"][k]
+        ba = t.get("batea")
+        batea = f"{ba} ({f['bateas'].get(ba, '?')})" if ba else "sin batea"
+        chofer = chofer_por_dni(f, t.get("chofer")) if t.get("chofer") else None
+        return (f"{k} ({t['dominio']}) + {batea} · {t['ejes']} ejes · "
+                f"{chofer['nombre'].title() if chofer else 'sin chofer'}")
 
     def _texto_flota(self):
         f = self.flota
-        lineas = []
-        for k in sorted(f["tractores"]):
-            t = f["tractores"][k]
-            ba = t.get("batea")
-            batea = f"{ba} ({f['bateas'].get(ba, '?')})" if ba else "sin batea"
-            chofer = chofer_por_dni(f, t.get("chofer")) if t.get("chofer") else None
-            lineas.append(f"• {k} ({t['dominio']}) + {batea} · {t['ejes']} ejes · "
-                          f"{chofer['nombre'].title() if chofer else 'sin chofer'}")
+        lineas = [f"• {self._linea_tractor(k)}" for k in sorted(f["tractores"])]
         sueltas = sorted(set(f["bateas"]) - {t.get("batea") for t in f["tractores"].values()})
         if sueltas:
             lineas.append("Bateas sin tractor: " + ", ".join(f"{b} ({f['bateas'][b]})" for b in sueltas))
@@ -333,6 +407,55 @@ class Bot:
         u = G.ultima(guias, lambda g: True)
         return (f"{len(guias)} leídas. Última: {u.get('dominio')} – {u.get('nombreApellido')} → "
                 f"{u.get('destino')} ({(u.get('createdAt') or u.get('diaMovimiento') or '')[:10]})")
+
+    # ---------- /mejora: pedidos de cambios al bot ----------
+
+    def _quien(self, uid, m):
+        """Cómo se presenta al que escribe: chofer, cantera o admin, más su nombre de Telegram."""
+        tg = " ".join(x for x in (m["from"].get("first_name"), m["from"].get("last_name")) if x)
+        if m["from"].get("username"):
+            tg += f" (@{m['from']['username']})"
+        if uid == self.admin:
+            return f"Marcelo (admin) – Telegram: {tg}"
+        dni = self.estado.d["choferes"].get(str(uid))
+        chofer = chofer_por_dni(self.flota, dni) if dni else None
+        if chofer:
+            return f"chofer {chofer['nombre'].title()} – Telegram: {tg}"
+        cantera = next((v for v in self.estado.d["canteras"].values() if v.get("uid") == uid), None)
+        if cantera:
+            return f"cantera {cantera['razon_social']} – Telegram: {tg}"
+        return None
+
+    def _mejora(self, uid, chat, arg, m):
+        """/mejora <texto>: le avisa al admin y lo anota como issue en GitHub (etiqueta «mejora»)."""
+        quien = self._quien(uid, m)
+        if not quien:
+            if m["chat"].get("type") == "private":
+                return self.tg.enviar(chat, "Para pedir cambios primero tenés que estar dado de alta.\n" + AYUDA_ALTA)
+            return
+        texto = " ".join(arg.split())
+        if not texto:
+            return self.tg.enviar(chat, "Contame qué querés cambiar después de /mejora, ej: "
+                                  "/mejora que me avise cuando sale la guía", m["message_id"])
+        palabras = texto.split()
+        titulo = " ".join(palabras[:8]) + ("…" if len(palabras) > 8 else "")
+        if len(titulo) > 80:
+            titulo = titulo[:79] + "…"
+        fecha = datetime.now(G.ART).strftime("%d/%m/%Y %H:%M")
+        cuerpo = f"{texto}\n\n---\nPedido por: {quien}\nFecha: {fecha} (hora de Argentina)\nLlegó por el bot de Telegram (/mejora)."
+        issue, issue_error = None, "sin respuesta"
+        if self.github:
+            try:
+                issue = self.github.crear_issue(titulo, cuerpo, ["mejora"])
+            except Exception as e:  # noqa: BLE001 - si falla GitHub, el aviso al admin sale igual
+                issue_error = f"{type(e).__name__}: {e}"
+        anotado = (f"Anotado en GitHub: {issue}" if issue else
+                   f"⚠️ No pude anotarlo en GitHub ({issue_error})" if self.github else
+                   "⚠️ GitHub no está configurado: no quedó anotado como issue")
+        if uid == self.admin:
+            return self.tg.enviar(chat, f"✅ Mejora registrada. {anotado}", m["message_id"])
+        self.tg.enviar(self.admin, f"💡 Pedido de mejora de {quien}:\n«{texto}»\n{anotado}")
+        return self.tg.enviar(chat, "Recibido, se lo pasé a Marcelo.", m["message_id"])
 
     def _alta(self, uid, chat, arg, m):
         """/alta DNI · /alta CUIL (chofer) · /alta CUIT RAZÓN SOCIAL (cantera o ripiera)."""

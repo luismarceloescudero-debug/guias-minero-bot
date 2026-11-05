@@ -62,6 +62,12 @@ class Telegram:
         except RuntimeError:
             return None
 
+    def comandos(self, scope, lista):
+        """Carga el menú de comandos (el botón «Menú» de Telegram). scope: {"type": "default"} o
+        {"type": "chat", "chat_id": ...}; lista: [(comando, descripción)]."""
+        return self._llamar("setMyCommands", scope=scope,
+                            commands=[{"command": c, "description": d} for c, d in lista])
+
     def copiar(self, desde_chat, message_id, chat_id, responder_a=None):
         """Reenvía un mensaje (texto, PDF o foto) sin el cartel de 'reenviado'."""
         return self._llamar("copyMessage", chat_id=chat_id, from_chat_id=desde_chat, message_id=message_id,
