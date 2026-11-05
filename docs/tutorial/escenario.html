@@ -6,7 +6,7 @@
 <!-- Mismo dibujo que el flyer "Guía Fácil Hormiserv" (https://claude.ai/artifact/VckrBU6XaXQkx7vcgvxCPv):
      colores, letras, camión y celular con Telegram. hacer_videos.py lo abre en 540x960 (x2 = 1080x1920),
      le pasa el guion con cargar(guion) y saca un cuadro por cada pintar(t). -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Andika:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Andika:wght@400;700&family=Roboto:wght@400;500&display=swap">
 <style>
 :root {
   --ciruela: #44264d; --ciruela-suave: #6d4a78; --amarillo: #eed500; --amarillo-claro: #fff6b8;
@@ -70,34 +70,80 @@ p { margin: 0; }
 .paso .num svg { width: 50px; height: 50px; }
 .paso p { font-size: 18px; line-height: 1.35; }
 .paso h3 { margin-bottom: 3px; }
-.celu { flex: 1; min-height: 0; background: var(--ciruela); border-radius: 40px; padding: 14px; box-shadow: 0 14px 0 rgba(68,38,77,.18); width: 450px; margin: 4px auto 14px; display: flex; }
-.pantalla { flex: 1; background: #e9eef2; border-radius: 28px; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; position: relative; }
-.barra { background: var(--telegram); color: #fff; display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-weight: 700; font-size: 19px; }
-.barra .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--amarillo); display: grid; place-items: center; }
-.barra small { display: block; font-weight: 400; font-size: 14px; opacity: .9; }
-.chat { overflow: hidden; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+/* Celular: marco ciruela del flyer; pantalla igual a Telegram Android en modo oscuro (captura de Marcelo, 05/11). */
+.celu { flex: 1; min-height: 0; background: var(--ciruela); border-radius: 40px; padding: 12px; box-shadow: 0 14px 0 rgba(68,38,77,.18); width: 456px; margin: 2px auto 14px; display: flex; }
+.pantalla { flex: 1; border-radius: 28px; overflow: hidden; position: relative; font-family: Roboto, "Segoe UI", Arial, sans-serif; color: #fff;
+  background-color: #1a222c;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='130' height='130' fill='none' stroke='%23ffffff' stroke-opacity='.07' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='22' cy='24' r='10'/%3E%3Cpath d='M74 14 l12 12 l-12 12 l-12 -12z'/%3E%3Cpath d='M100 66 q12 -16 24 0 q-12 16 -24 0z'/%3E%3Crect x='14' y='76' width='22' height='16' rx='4'/%3E%3Cpath d='M60 100 l7 -16 l7 16z'/%3E%3Cpath d='M98 108 a6 6 0 1 0 12 0'/%3E%3Cpath d='M40 50 c6 -8 14 -8 20 0'/%3E%3C/svg%3E"); }
+.estado-cel { position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: flex; justify-content: space-between; align-items: center; padding: 7px 20px 0; font-size: 14px; font-weight: 500; }
+.estado-cel svg { height: 13px; }
+.barra { position: absolute; top: 30px; left: 8px; right: 8px; z-index: 3; display: flex; align-items: center; gap: 6px; }
+.redondo { width: 44px; height: 44px; border-radius: 50%; background: rgba(36, 47, 61, .92); display: grid; place-items: center; flex: none; }
+.redondo svg { width: 22px; height: 22px; }
+.pildora { flex: 1; display: flex; align-items: center; gap: 10px; background: rgba(36, 47, 61, .92); border-radius: 26px; padding: 4px 14px 4px 4px; }
+.pildora img { width: 40px; height: 40px; border-radius: 50%; }
+.pildora .nombre { font-weight: 500; font-size: 17px; line-height: 1.15; }
+.pildora small { display: block; font-weight: 400; font-size: 14px; color: #8d9aa8; }
+.pildora small.escribe { color: #5eb5f7; }
+.chat { position: absolute; inset: 0; overflow: hidden; padding: 92px 9px 66px; display: flex; flex-direction: column; gap: 6px; }
 .chat::before { content: ""; flex: 1; }
-.msj { white-space: pre-line; max-width: 88%; padding: 9px 13px; border-radius: 16px; font-size: 17px; line-height: 1.35; animation: aparecer .35s ease-out both; overflow-wrap: anywhere; }
-.msj.bot { background: #fff; align-self: flex-start; border-bottom-left-radius: 4px; color: #1f2a33; }
-.msj.yo { background: var(--burbuja-yo); align-self: flex-end; border-bottom-right-radius: 4px; color: #1f2a33; font-weight: 700; }
-.msj .botones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; white-space: normal; }
-.msj .botones span { flex: 1 1 auto; text-align: center; background: #eef6fc; color: var(--telegram); border-radius: 10px; padding: 6px 6px; font-weight: 700; position: relative; }
-.msj .botones span.toca::after { content: ""; position: absolute; inset: -4px; border: 3px solid var(--verde); border-radius: 12px; animation: pulso 1s ease-out infinite; }
-@keyframes pulso { from { opacity: 1; transform: scale(.9); } to { opacity: 0; transform: scale(1.15); } }
-.msj .link { color: var(--telegram); text-decoration: underline; }
-.archivo { display: flex; gap: 8px; align-items: center; margin-top: 6px; background: #f3f6f8; border-radius: 10px; padding: 6px 8px; white-space: normal; }
-.escribiendo { align-self: flex-start; background: #fff; border-radius: 16px; padding: 10px 14px; display: flex; gap: 4px; }
-.escribiendo i { width: 8px; height: 8px; border-radius: 50%; background: #9aa7b1; animation: punto 1s infinite; }
-.escribiendo i:nth-child(2) { animation-delay: .15s; } .escribiendo i:nth-child(3) { animation-delay: .3s; }
-@keyframes punto { 50% { transform: translateY(-4px); opacity: .5; } }
-@keyframes aparecer { from { opacity: 0; transform: translateY(10px) scale(.96); } }
-.entrada { background: #fff; padding: 9px 12px; color: #8a96a0; font-size: 16px; border-top: 1px solid #dfe5ea; display: flex; align-items: center; gap: 10px; }
-.menu-btn { background: var(--telegram); color: #fff; font-weight: 700; border-radius: 999px; padding: 3px 13px; position: relative; }
-.menu-btn.toca { background: var(--amarillo); color: var(--ciruela); }
-.menu-btn.toca::after { content: ""; position: absolute; inset: -5px; border: 3px solid var(--verde); border-radius: 999px; animation: pulso 1s ease-out infinite; }
-.menu { position: absolute; left: 10px; right: 10px; bottom: 54px; background: #fff; border-radius: 16px; box-shadow: 0 6px 20px rgba(0,0,0,.18); padding: 6px 4px; animation: aparecer .35s ease-out both; }
-.menu div { display: grid; grid-template-columns: 128px 1fr; gap: 8px; padding: 6px 10px; font-size: 15.5px; color: #1f2a33; line-height: 1.25; }
-.menu b { color: var(--telegram); }
+.fecha { align-self: center; background: rgba(30, 40, 52, .85); color: #fff; font-size: 13.5px; font-weight: 500; border-radius: 12px; padding: 3px 11px; margin-bottom: 4px; }
+.grupo-msj { display: flex; flex-direction: column; max-width: 86%; animation: aparecer .3s ease-out both; }
+.grupo-msj.yo { align-self: flex-end; }
+.grupo-msj.bot { align-self: flex-start; }
+.msj { white-space: pre-line; padding: 7px 11px 6px 12px; border-radius: 16px; font-size: 16px; line-height: 1.33; color: #fff; overflow-wrap: anywhere; position: relative; }
+.bot .msj { background: #232e3c; border-bottom-left-radius: 5px; }
+.yo .msj { background: #3a7be0; border-bottom-right-radius: 5px; }
+.hora { float: right; font-size: 12.5px; color: #8796a5; margin: 10px -2px -4px 10px; line-height: 1; white-space: nowrap; }
+.yo .hora { color: #d5e5ff; }
+.yo .hora::after { content: " ✓✓"; letter-spacing: -3px; }
+.msj .link { color: #69b4f5; text-decoration: underline; }
+.botones { display: grid; gap: 4px; margin-top: 4px; }
+.botones .fila { display: flex; gap: 4px; }
+.botones span { flex: 1; text-align: center; background: rgba(44, 57, 74, .92); color: #fff; border-radius: 10px; padding: 9px 4px; font-weight: 500; font-size: 15px; position: relative; }
+.botones span.toca::after { content: ""; position: absolute; inset: -4px; border: 3px solid var(--amarillo); border-radius: 13px; animation: pulso 1s ease-out infinite; }
+@keyframes pulso { from { opacity: 1; transform: scale(.92); } to { opacity: 0; transform: scale(1.12); } }
+.archivo { display: flex; gap: 12px; align-items: center; white-space: normal; padding: 2px 0; }
+.archivo .icono { width: 50px; height: 50px; border-radius: 50%; background: #6b9bd8; display: grid; place-items: center; flex: none; }
+.archivo b { display: block; font-weight: 500; font-size: 15.5px; color: #fff; }
+.archivo small { font-size: 13.5px; color: #8796a5; }
+.pie-archivo { margin-top: 6px; }
+@keyframes aparecer { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+.entrada { position: absolute; left: 8px; right: 8px; bottom: 9px; z-index: 3; display: flex; align-items: center; gap: 7px; }
+.caja { flex: 1; display: flex; align-items: center; gap: 9px; background: rgba(36, 47, 61, .96); border-radius: 26px; padding: 5px 12px 5px 5px; color: #7f8c99; font-size: 17px; }
+.caja .texto { flex: 1; }
+.caja svg { width: 25px; height: 25px; flex: none; }
+.mic { width: 46px; height: 46px; border-radius: 50%; background: #3e8ef0; display: grid; place-items: center; flex: none; }
+.mic svg { width: 24px; height: 24px; }
+.menu-btn { background: #3e8ef0; color: #fff; font-weight: 500; font-size: 16px; border-radius: 20px; padding: 7px 14px 7px 11px; position: relative; display: flex; align-items: center; gap: 6px; }
+.menu-btn.toca::after { content: ""; position: absolute; inset: -5px; border: 3px solid var(--amarillo); border-radius: 999px; animation: pulso 1s ease-out infinite; }
+.menu { position: absolute; left: 8px; right: 8px; bottom: 64px; z-index: 4; background: #1f2935; border-radius: 18px; padding: 6px 0; animation: sube .3s ease-out both; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+@keyframes sube { from { transform: translateY(30px); opacity: 0; } }
+.menu div { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 7px 16px; font-size: 15px; color: #fff; line-height: 1.2; }
+.menu b { font-weight: 400; }
+.menu span { color: #7f8c99; }
+/* Buscar chats (antes de abrir el bot) */
+.buscador { position: absolute; inset: 0; z-index: 5; background: #1d2733; padding: 34px 12px 0; }
+.buscador .busca { display: flex; align-items: center; gap: 12px; background: #26313f; border-radius: 24px; padding: 11px 16px; font-size: 17px; color: #fff; }
+.buscador .busca svg { width: 22px; height: 22px; flex: none; }
+.buscador .cursor { display: inline-block; width: 2px; height: 19px; background: #5eb5f7; vertical-align: -3px; margin-left: 1px; }
+.buscador .vacio { color: #7f8c99; }
+.buscador .rec { display: flex; justify-content: space-between; color: #8d9aa8; font-size: 15px; font-weight: 500; padding: 18px 8px 8px; }
+.buscador .fila { display: flex; align-items: center; gap: 14px; padding: 8px 8px; border-radius: 14px; position: relative; animation: aparecer .3s ease-out both; }
+.buscador .fila img { width: 52px; height: 52px; border-radius: 50%; }
+.buscador .fila b { display: block; font-weight: 500; font-size: 17px; color: #fff; }
+.buscador .fila small { font-size: 15px; color: #8d9aa8; }
+.buscador .fila.toca::after { content: ""; position: absolute; inset: -2px; border: 3px solid var(--amarillo); border-radius: 16px; animation: pulso 1s ease-out infinite; }
+/* Ficha: cómo queda el camión después del comando */
+.ficha { display: flex; align-items: center; gap: 12px; background: #fff; border: 3px dashed var(--ciruela); border-radius: 18px; padding: 8px 12px; animation: entra .45s ease-out both; }
+.ficha svg.dib { width: 120px; height: 54px; flex: none; }
+.ficha .datos { display: flex; flex-wrap: wrap; gap: 6px; }
+.ficha .datos span { font-family: var(--display); font-weight: 800; font-size: 17px; line-height: 1; padding: 6px 10px 4px; border-radius: 10px; }
+.ficha .tr { background: var(--ciruela); color: var(--amarillo); }
+.ficha .ba { background: var(--amarillo); color: var(--ciruela); }
+.ficha .ej { background: var(--telegram); color: #fff; }
+.ficha .ch { background: var(--verde); color: #fff; }
+.ficha .no { background: var(--rojo); color: #fff; text-decoration: line-through; }
 </style>
 </head>
 <body>
@@ -171,33 +217,56 @@ function armar(e) {
     div.innerHTML = '<span class="etiqueta">' + esc(e.etiqueta) + '</span>' +
       '<div class="paso"><span class="num">' + (e.numero ? '<b>' + e.numero + '</b>' : '') + ICONOS[e.icono] + '</span>' +
       '<span><h3>' + esc(e.titulo) + '</h3><p>' + esc(e.texto) + '</p></span></div>' +
-      '<div class="celu"><div class="pantalla"><div class="barra"><span class="avatar"><svg width="27" height="27" viewBox="0 0 310 136"><use href="#dib-camion"/></svg></span>' +
-      '<span>Guías Hormiserv<small>bot</small></span></div><div class="chat" id="chat"></div>' +
-      '<div class="entrada"><span class="menu-btn" id="menuBtn">☰ Menú</span><span>Escribí un mensaje…</span></div><div id="menuSitio"></div></div></div>';
+      (e.ficha ? fichaHTML(e.ficha) : '') +
+      '<div class="celu"><div class="pantalla"><div class="chat" id="chat"></div><div class="estado-cel"><span>14:45</span><span><svg viewBox="0 0 80 14"><path d="M6 3a7 7 0 0 1 8 0l-1 1.5a5 5 0 0 0-6 0zM8 6.5a3.5 3.5 0 0 1 4 0L10 9.5z" fill="#fff"/><path d="M22 12 L34 1 V12z" fill="#fff"/><rect x="42" y="2" width="9" height="11" rx="1.6" fill="#fff"/><rect x="44.5" y="0.5" width="4" height="2" fill="#fff"/><text x="54" y="12" font-size="12" font-family="Roboto, Arial" font-weight="500" fill="#fff">58%</text></svg></span></div><div class="barra"><span class="redondo"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z" fill="#fff"/></svg></span><span class="pildora"><img src="../marca/avatar-bot.png" alt=""><span class="nombre">Guías Hormiserv<small id="sub">bot</small></span></span><span class="redondo"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2" fill="#fff"/><circle cx="12" cy="12" r="2.2" fill="#fff"/><circle cx="12" cy="19" r="2.2" fill="#fff"/></svg></span></div><div class="entrada"><div class="caja"><span class="menu-btn" id="menuBtn"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M3 6h18M3 12h18M3 18h18" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg>Menú</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#7f8c99" stroke-width="2"/><circle cx="9" cy="10" r="1.3" fill="#7f8c99"/><circle cx="15" cy="10" r="1.3" fill="#7f8c99"/><path d="M8 14.5a5 5 0 0 0 8 0" fill="none" stroke="#7f8c99" stroke-width="2" stroke-linecap="round"/></svg><span class="texto">Mensaje</span><svg viewBox="0 0 24 24"><path d="M16.5 6.5v10a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v10.5a1.5 1.5 0 0 1-3 0V6.5" fill="none" stroke="#7f8c99" stroke-width="2" stroke-linecap="round"/></svg></div><span class="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span></div><div id="menuSitio"></div>' + (e.buscar ? '<div class="buscador" id="buscador"></div>' : '') + '</div></div>';
   }
   // Lo que todavía no entró se esconde (la animación "entra" lo trae a su tiempo).
 }
 
+function fichaHTML(f) {
+  var dib = f.tipo === "persona" ? ICONOS.persona.replace('<svg ', '<svg class="dib" ') :
+    '<svg class="dib" viewBox="' + (f.tipo === "batea" || f.tipo === "baja" ? '10 10 210 126' : '0 0 310 136') + '"><use href="#dib-camion"/></svg>';
+  var chips = (f.datos || []).map(function (d) { return '<span class="' + d[0] + '">' + esc(d[1]) + '</span>'; }).join("");
+  return '<div class="ficha" data-t0="' + f.t + '">' + dib + '<div class="datos">' + chips + '</div></div>';
+}
+
+var HORA = '<span class="hora">14:45</span>';
+var ARCH = '<span class="icono"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M6 2h8l6 6v14H6z" fill="#fff"/><path d="M14 2v6h6" fill="#b9d3f2"/></svg></span>';
+
 function burbuja(m) {
+  var g = document.createElement("div");
+  g.className = "grupo-msj " + m.de;
+  g.dataset.t0 = m.t;
   var d = document.createElement("div");
-  d.className = "msj " + m.de;
-  d.dataset.t0 = m.t;
+  d.className = "msj";
   if (m.guia) {
-    d.innerHTML = '✅ Tu guía: <span class="link">transporteminero.mendoza.gov.ar/guiadownload/…</span>' +
-      '<div class="archivo">' + ARCHIVO + '<span>Guía de transporte</span></div>';
-    return d;
+    d.innerHTML = '✅ Guía emitida\nChofer: JUAN PEREZ · TR21 – BA15\n<span class="link">transporteminero.mendoza.gov.ar/guiadownload/…</span>' + HORA;
+    g.appendChild(d);
+    var f = document.createElement("div"); f.className = "msj"; f.style.marginTop = "6px";
+    f.innerHTML = '<div class="archivo">' + ARCH + '<span><b>guia-6aec62107f.pdf</b><small>251,1 KB PDF</small></span></div>' +
+      '<div class="pie-archivo">Guía 6aec62107f – JUAN PEREZ' + HORA + '</div>';
+    g.appendChild(f);
+    return g;
   }
   if (m.pdf) {
-    d.innerHTML = '<div class="archivo" style="margin-top:0">' + ARCHIVO + '<span>' + esc(m.pdf) + '</span></div>';
-    return d;
+    d.innerHTML = '<div class="archivo">' + ARCH + '<span><b>' + esc(m.pdf) + '</b><small>251,1 KB PDF</small></span></div>' +
+      '<div class="pie-archivo">' + esc(m.pie || "Guía " + m.pdf.replace("guia-", "").replace(".pdf", "")) + HORA + '</div>';
+    g.appendChild(d);
+    return g;
   }
-  d.textContent = m.txt;
+  d.innerHTML = esc(m.txt) + HORA;
+  g.appendChild(d);
   if (m.botones) {
     var b = document.createElement("div"); b.className = "botones";
-    m.botones.forEach(function (t, k) { var s = document.createElement("span"); s.textContent = t; if (k === 0 && m.toca !== false) s.className = "toca"; b.appendChild(s); });
-    d.appendChild(b);
+    var filas = typeof m.botones[0] === "string" ? [m.botones] : m.botones;
+    filas.forEach(function (fila, i) {
+      var r = document.createElement("div"); r.className = "fila";
+      fila.forEach(function (tx, k) { var s = document.createElement("span"); s.textContent = tx; if (i === 0 && k === 0 && m.toca !== false) s.className = "toca"; r.appendChild(s); });
+      b.appendChild(r);
+    });
+    g.appendChild(b);
   }
-  return d;
+  return g;
 }
 
 function pintar(t) {
@@ -214,12 +283,32 @@ function pintar(t) {
       pintado = firma;
       var chat = document.getElementById("chat");
       chat.innerHTML = "";
+      if (vis.length) { var fe = document.createElement("div"); fe.className = "fecha"; fe.textContent = "Hoy"; chat.appendChild(fe); }
       vis.forEach(function (m) { chat.appendChild(burbuja(m)); });
-      if (escribe) { var x = document.createElement("div"); x.className = "escribiendo"; x.innerHTML = "<i></i><i></i><i></i>"; chat.appendChild(x); }
+      var sub = document.getElementById("sub");
+      sub.textContent = escribe ? "escribiendo…" : "bot";
+      sub.className = escribe ? "escribe" : "";
       var btn = document.getElementById("menuBtn");
       btn.classList.toggle("toca", !!(e.menu && tl >= e.menu.t - 1.2));
       document.getElementById("menuSitio").innerHTML = menu ? '<div class="menu" data-t0="' + e.menu.t + '">' +
-        e.menu.items.map(function (i) { return '<div><b>' + esc(i[0]) + '</b><span>' + esc(i[1]) + '</span></div>'; }).join("") + '</div>' : "";
+        e.menu.items.map(function (i) { return '<div><b>' + esc(i[1]) + '</b><span>' + esc(i[0]) + '</span></div>'; }).join("") + '</div>' : "";
+    }
+  }
+  var bus = document.getElementById("buscador");
+  if (bus) {
+    var b = e.buscar, lupa = '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="#8d9aa8" stroke-width="2.4"/><path d="M15.5 15.5l5 5" stroke="#8d9aa8" stroke-width="2.4" stroke-linecap="round"/></svg>';
+    if (tl >= b.hasta) { bus.style.display = "none"; }
+    else {
+      bus.style.display = "";
+      var n = Math.max(0, Math.min(b.texto.length, Math.floor((tl - b.desde) * 9)));
+      var escrito = b.texto.slice(0, n);
+      var clave = n + "|" + (tl >= b.toca);
+      if (bus.dataset.clave !== clave) {
+        bus.dataset.clave = clave;
+        bus.innerHTML = '<div class="busca">' + lupa + '<span>' + (escrito ? esc(escrito) : '<span class="vacio">Buscar chats</span>') + '<span class="cursor"></span></span></div>' +
+          '<div class="rec"><span>' + (escrito ? 'Chats' : 'Recientes') + '</span></div>' +
+          (n >= 4 ? '<div class="fila' + (tl >= b.toca ? ' toca' : '') + '"><img src="../marca/avatar-bot.png" alt=""><span><b>Guías Hormiserv</b><small>bot</small></span></div>' : '');
+      }
     }
   }
   document.querySelectorAll("[data-t0]").forEach(function (el) { el.style.visibility = tl >= +el.dataset.t0 ? "" : "hidden"; });
