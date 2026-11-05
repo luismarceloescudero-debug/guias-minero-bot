@@ -12,6 +12,10 @@ on:
         description: "Solo probar si el sitio de guías responde desde GitHub"
         type: boolean
         default: false
+      pdf:
+        description: "Solo mandarle al admin el PDF de esta guía (ID), para probar el adjunto"
+        type: string
+        default: ""
 
 concurrency:
   group: bot
@@ -54,7 +58,13 @@ jobs:
           ENSAYO_DIFERIDO_MIN: ${{ vars.ENSAYO_DIFERIDO_MIN }}
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: python3 -m bot
+          PDF_ID: ${{ inputs.pdf }}
+        run: |
+          if [ -n "$PDF_ID" ]; then
+            python3 -m bot --pdf "$PDF_ID"
+          else
+            python3 -m bot
+          fi
 
       - name: Guardar estado
         if: ${{ always() && !inputs.solo_red && hashFiles('estado/estado.json') != '' }}

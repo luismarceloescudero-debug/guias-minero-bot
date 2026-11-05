@@ -2,6 +2,7 @@
   python -m bot              procesa lo pendiente en Telegram y termina (GitHub Actions)
   python -m bot --continuo   queda escuchando (PC o servidor siempre prendido)
   python -m bot --red        solo prueba si el sitio de guías responde (sin credenciales)
+  python -m bot --pdf <ID>   solo manda al admin el PDF de esa guía (prueba del adjunto)
 
 Variables (GitHub Secrets o archivo .env): TELEGRAM_TOKEN, ADMIN_CHAT_ID,
 GUIAS_EMAIL, GUIAS_PASSWORD; opcionales EMITIR (0/1), MAX_GUIAS_DIA, ESTADO_PATH,
@@ -56,6 +57,14 @@ def main(args):
               max_dia=int(os.environ.get("MAX_GUIAS_DIA") or 15), ensayo=os.environ.get("ENSAYO") == "1",
               diferido_min=int(os.environ.get("ENSAYO_DIFERIDO_MIN") or 60), github=github)
     bot.cargar_menu()  # el menú de comandos de Telegram, solo si cambió
+    if "--pdf" in args:  # prueba: manda al admin el PDF de una guía ya emitida (python -m bot --pdf <ID>)
+        gid = args[args.index("--pdf") + 1]
+        enviado = bot.mandar_pdf(bot.admin, gid, f"Guía {gid} (prueba de PDF)")
+        if not enviado:
+            sys.exit(f"El PDF de la guía {gid} NO llegó a Telegram (el motivo está arriba).")
+        doc = enviado.get("document") or {}
+        print(f"PDF de la guía {gid} enviado al admin: {doc.get('file_name')} ({doc.get('file_size')} bytes)")
+        return
     bot.revisar_colgados()
     continuo = "--continuo" in args
     while True:
