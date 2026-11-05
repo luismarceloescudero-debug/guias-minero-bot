@@ -1,9 +1,10 @@
 """Arma los dos videos tutoriales del bot, con el mismo dibujo que el flyer "Guía Fácil Hormiserv".
 
 - choferes: cómo pedir la guía en 5 pasos (más /mejora). Sin comandos de admin.
-- marcelo: el panel de Marcelo (menú, choferes, tractores, bateas, flota, mejoras, PDF, estado, prueba).
+- marcelo: el panel de Marcelo (menú, choferes, bateas, tractores, conjuntos, bajas, flota, /pdf, mejoras).
 
-Cada escena se dibuja en escenario.html (Chromium con Playwright, 540x960 a escala 2 = 1080x1920),
+Cada escena se dibuja en escenario.html (el estilo del flyer con un celular igual a Telegram de Android;
+Chromium con Playwright, 540x960 a escala 2 = 1080x1920),
 con voz en off argentina (edge-tts, es-AR-TomasNeural) y se une con ffmpeg. Datos de ejemplo inventados.
 
 Uso:  python docs/tutorial/hacer_videos.py <carpeta de salida> [choferes|marcelo]
@@ -31,10 +32,11 @@ CHOFERES = [
      "chip2": "Bot: @mescudero_bot",
      "voz": "¡Hola! Te muestro cómo pedir tu guía de Hormiserv por Telegram. Son cinco pasos, y es muy fácil."},
     {"tipo": "paso", "numero": 1, "icono": "celu", "etiqueta": "Paso 1 de 5", "titulo": "Abrí el bot",
-     "texto": "En Telegram buscá @mescudero_bot y tocá INICIAR.",
-     "charla": [{"de": "yo", "txt": "/start", "f": 0.45},
-                {"de": "bot", "txt": "¡Hola! Soy el bot de guías de Hormiserv. Para empezar mandá /alta y tu DNI.", "f": 0.75}],
-     "voz": "Paso uno. En Telegram, buscá arroba mescudero bot, y tocá Iniciar. El bot te saluda."},
+     "texto": "En Telegram tocá la lupa, escribí Guías Hormiserv, abrilo y tocá INICIAR.",
+     "buscar": {"desde": 0.08, "toca": 0.4, "hasta": 0.55, "texto": "Guías Hormiserv"},
+     "charla": [{"de": "yo", "txt": "/start", "f": 0.62},
+                {"de": "bot", "txt": "¡Hola! Soy el bot de guías de Hormiserv. Para empezar mandá /alta y tu DNI.", "f": 0.82}],
+     "voz": "Paso uno. En Telegram, tocá la lupa y escribí: Guías Hormiserv. Tocá el bot, después Iniciar, y el bot te saluda."},
     {"tipo": "paso", "numero": 2, "icono": "carnet", "etiqueta": "Paso 2 de 5", "titulo": "Decí quién sos",
      "texto": "Escribí /alta y tu DNI (o tu CUIL). Se hace una sola vez. Esperá el OK de Marcelo.",
      "charla": [{"de": "yo", "txt": "/alta 12345678", "f": 0.3},
@@ -74,78 +76,84 @@ CHOFERES = [
      "voz": "Si el bot tarda, esperá uno o dos minutos, y no lo mandes de nuevo. ¡Buen viaje!"},
 ]
 
-MENU_ADMIN = [("/estado", "Cómo está el bot hoy"), ("/flota", "Ver la flota"), ("/chofer", "Agregar chofer"),
-              ("/tractor", "Agregar tractor"), ("/batea", "Agregar batea"), ("/conjunto", "Cambiar conjunto"),
-              ("/baja", "Dar de baja una batea"), ("/pausa /seguir", "Frenar o seguir"),
-              ("/prueba", "Probar (guía real)"), ("/pdf", "Reenviar un PDF")]
+MENU_ADMIN = [("/estado", "Modo, guías de hoy y pedidos pendientes"), ("/flota", "Ver tractores, bateas y choferes"),
+              ("/chofer", "Agregar o corregir chofer"), ("/tractor", "Agregar tractor"),
+              ("/batea", "Agregar batea"), ("/conjunto", "Cambiar conjunto"), ("/baja", "Dar de baja una batea"),
+              ("/pausa", "Pausar la emisión automática"), ("/prueba", "Probar el sistema"),
+              ("/pdf", "Los PDF de hoy que te faltan")]
 
+# "ficha": cómo queda el camión después del comando (aparece en f). datos: [clase, texto]
+# clases: tr (tractor), ba (batea), ej (ejes), ch (chofer), no (dado de baja).
 MARCELO = [
     {"tipo": "portada", "fondo": "amarillo", "chip": "Hormiserv · para Marcelo", "titulo": "Tu panel de control",
-     "texto": "La flota y el bot se manejan escribiéndole al bot, por privado.", "chip2": "Solo vos ves estos comandos",
-     "voz": "Marcelo, este video es para vos: cómo manejar la flota y el bot desde Telegram, escribiéndole por privado."},
-    {"tipo": "paso", "icono": "menu", "etiqueta": "Nuevo · el menú", "titulo": "Tocá Menú",
-     "texto": "Los choferes ven 4 comandos. Vos ves todos los tuyos, con un ejemplo de cada uno.",
-     "charla": [], "menu": {"f": 0.35, "items": MENU_ADMIN},
-     "voz": "Abajo, al lado de donde escribís, está el botón Menú. Los choferes ven cuatro comandos. Vos ves todos los tuyos."},
+     "texto": "Sumá choferes, camiones y bateas escribiéndole al bot. Por privado, en tu chat con él.",
+     "chip2": "Solo vos ves estos comandos",
+     "voz": "Marcelo, este video es para vos. Te muestro cómo cargar choferes, tractores y bateas, "
+            "escribiéndole al bot por privado."},
+    {"tipo": "paso", "icono": "menu", "etiqueta": "Primero", "titulo": "Tocá Menú",
+     "texto": "Abajo a la izquierda. Ahí están todos tus comandos: no hace falta acordárselos.",
+     "charla": [], "menu": {"f": 0.3, "items": MENU_ADMIN},
+     "voz": "Abajo a la izquierda está el botón Menú. Ahí tenés todos tus comandos, así no tenés que acordártelos."},
     {"tipo": "paso", "numero": 1, "icono": "persona", "etiqueta": "Choferes", "titulo": "Sumar un chofer",
-     "texto": "/chofer, el DNI y el nombre. Después el chofer manda /alta y vos tocás Aprobar.",
+     "texto": "/chofer, el DNI y el nombre. Cuando él manda /alta, tocás Aprobar.",
+     "ficha": {"tipo": "persona", "f": 0.4, "datos": [["ch", "JUAN PEREZ"], ["ej", "DNI 12345678"]]},
      "charla": [{"de": "yo", "txt": "/chofer 12345678 JUAN PEREZ", "f": 0.15},
                 {"de": "bot", "txt": "✅ Chofer agregado: JUAN PEREZ (DNI 12345678). Ya puede darse de alta con /alta 12345678", "f": 0.35},
-                {"de": "bot", "txt": "Alta pedida: JUAN PEREZ (DNI 12345678). ¿La apruebo?",
-                 "botones": ["✅ Aprobar", "❌ Rechazar"], "f": 0.75}],
+                {"de": "bot", "txt": "Alta pedida: JUAN PEREZ (DNI 12345678) desde la cuenta de Telegram «juanp». ¿La apruebo?",
+                 "botones": ["✅ Aprobar", "❌ Rechazar"], "f": 0.72}],
      "voz": "Para sumar un chofer: barra chofer, el DNI, y el nombre. Después él manda su alta, "
-            "y a vos te llega el aviso: tocás Aprobar, y listo."},
-    {"tipo": "paso", "numero": 2, "icono": "camion", "etiqueta": "Camiones", "titulo": "Tractor nuevo, todo junto",
-     "texto": "/tractor, número, patente y ejes. Si querés, en el mismo mensaje: la batea y el chofer.",
-     "charla": [{"de": "yo", "txt": "/tractor TR40 AB123CD 6 BA23 Perez", "f": 0.2},
-                {"de": "bot", "txt": "✅ Tractor agregado: TR40 (AB123CD) + BA23 (AC456EF) · 6 ejes · Juan Perez\n"
-                                     "Para que salga como propio, cargalo también en Mis Camiones del sistema.", "f": 0.6}],
-     "voz": "Para un tractor nuevo: barra tractor, el número, la patente y los ejes. Y en el mismo mensaje, si querés, "
-            "la batea y el chofer. El bot te contesta en una línea lo que quedó."},
-    {"tipo": "paso", "numero": 3, "icono": "lista", "etiqueta": "Camiones", "titulo": "Bateas y conjuntos",
-     "texto": "/batea carga una batea nueva. /conjunto cambia quién va con quién. /baja saca una batea vendida.",
-     "charla": [{"de": "yo", "txt": "/batea BA23 AC456EF", "f": 0.1},
-                {"de": "bot", "txt": "✅ Batea BA23 (AC456EF) cargada.", "f": 0.22},
-                {"de": "yo", "txt": "/conjunto TR18 BA14 Perez", "f": 0.42},
-                {"de": "bot", "txt": "✅ Conjunto: TR18 (AA111AA) + BA14 (AB222BB) · 6 ejes · Juan Perez", "f": 0.55},
-                {"de": "yo", "txt": "/baja BA09", "f": 0.75},
-                {"de": "bot", "txt": "✅ Batea BA09 dada de baja (y sacada de su conjunto).", "f": 0.87}],
-     "voz": "Barra batea carga una batea nueva. Barra conjunto cambia qué tractor va con qué batea, y con qué chofer. "
-            "Y barra baja saca una batea vendida."},
-    {"tipo": "paso", "numero": 4, "icono": "lista", "etiqueta": "Camiones", "titulo": "Ver toda la flota",
-     "texto": "/flota te muestra cada tractor con su batea, sus ejes y su chofer.",
-     "charla": [{"de": "yo", "txt": "/flota", "f": 0.25},
-                {"de": "bot", "txt": "• TR18 (AA111AA) + BA14 (AB222BB) · 6 ejes · Juan Perez\n"
+            "a vos te llega el aviso, y tocás Aprobar."},
+    {"tipo": "paso", "numero": 2, "icono": "lista", "etiqueta": "Bateas", "titulo": "Batea nueva",
+     "texto": "/batea, el número interno y la patente.",
+     "ficha": {"tipo": "batea", "f": 0.5, "datos": [["ba", "BA23 · AC456EF"]]},
+     "charla": [{"de": "yo", "txt": "/batea BA23 AC456EF", "f": 0.25},
+                {"de": "bot", "txt": "✅ Batea BA23 (AC456EF) cargada.\nPara que salga como propio en la guía, cargala también en Mis Camiones del sistema.", "f": 0.5}],
+     "voz": "Una batea nueva: barra batea, el número interno, y la patente. "
+            "Para que la guía salga como propia, cargala también en Mis Camiones del sistema."},
+    {"tipo": "paso", "numero": 3, "icono": "camion", "etiqueta": "Tractores", "titulo": "Tractor nuevo, todo junto",
+     "texto": "/tractor, número, patente y ejes. En el mismo mensaje, si querés: la batea y el chofer.",
+     "ficha": {"tipo": "camion", "f": 0.62, "datos": [["tr", "TR40"], ["ba", "BA23"], ["ej", "6 ejes"], ["ch", "Juan Perez"]]},
+     "charla": [{"de": "yo", "txt": "/tractor TR40 AB123CD 6 BA23 Perez", "f": 0.22},
+                {"de": "bot", "txt": "✅ Tractor agregado: TR40 (AB123CD) + BA23 (AC456EF) · 6 ejes · Juan Perez", "f": 0.55}],
+     "voz": "Un tractor nuevo: barra tractor, el número, la patente, y los ejes. Y en el mismo mensaje, si querés, "
+            "la batea y el chofer. Abajo ves cómo queda el conjunto."},
+    {"tipo": "paso", "numero": 4, "icono": "ok", "etiqueta": "Conjuntos", "titulo": "Cambiar de batea o de chofer",
+     "texto": "/conjunto, el tractor, la batea nueva, los ejes del conjunto entero y el chofer.",
+     "ficha": {"tipo": "camion", "f": 0.62, "datos": [["tr", "TR18"], ["ba", "BA14"], ["ej", "5 ejes"], ["ch", "Juan Perez"]]},
+     "charla": [{"de": "yo", "txt": "/conjunto TR18 BA14 5 ejes Perez", "f": 0.25},
+                {"de": "bot", "txt": "✅ Conjunto: TR18 (AA111AA) + BA14 (AB222BB) · 5 ejes · Juan Perez", "f": 0.55}],
+     "voz": "Si un tractor cambia de batea, o de chofer: barra conjunto, el tractor, la batea nueva, "
+            "los ejes del conjunto entero, y el chofer. Fijate en la respuesta que los ejes estén bien: con eso se calculan los pesos."},
+    {"tipo": "paso", "numero": 5, "icono": "lista", "etiqueta": "Bateas", "titulo": "Batea vendida",
+     "texto": "/baja y la batea (o su patente). Sale de la lista y de su conjunto.",
+     "ficha": {"tipo": "baja", "f": 0.55, "datos": [["no", "BA09 · AE555EE"]]},
+     "charla": [{"de": "yo", "txt": "/baja BA09", "f": 0.25},
+                {"de": "bot", "txt": "✅ Batea BA09 dada de baja (y sacada de su conjunto). Todo: /flota", "f": 0.5}],
+     "voz": "Si vendiste una batea: barra baja, y el número o la patente. Sale de la lista y de su conjunto."},
+    {"tipo": "paso", "numero": 6, "icono": "lista", "etiqueta": "Para controlar", "titulo": "Ver toda la flota",
+     "texto": "/flota: cada tractor con su batea, sus ejes y su chofer.",
+     "charla": [{"de": "yo", "txt": "/flota", "f": 0.2},
+                {"de": "bot", "txt": "• TR18 (AA111AA) + BA14 (AB222BB) · 5 ejes · Juan Perez\n"
                                      "• TR21 (AB123CD) + BA15 (AC456EF) · 6 ejes · Pedro Gómez\n"
                                      "• TR40 (AB123CD) + BA23 (AC456EF) · 6 ejes · Juan Perez\n"
-                                     "• VL11 (AD333DD) + sin batea · 3 ejes · Luis Díaz", "f": 0.5}],
-     "voz": "Con barra flota ves todo junto: cada tractor, con su batea, sus ejes y su chofer."},
-    {"tipo": "paso", "numero": 5, "icono": "idea", "etiqueta": "Nuevo · mejoras", "titulo": "Te llegan los pedidos",
+                                     "• VL11 (AD333DD) + sin batea · 2 ejes · Luis Díaz", "f": 0.45}],
+     "voz": "Con barra flota ves todo junto: cada tractor, con su batea, sus ejes, y su chofer."},
+    {"tipo": "paso", "numero": 7, "icono": "guia", "etiqueta": "Nuevo", "titulo": "Los PDF que te faltan",
+     "texto": "/pdf solo: te manda los PDF de las guías de hoy que no te llegaron. Sin copiar números.",
+     "charla": [{"de": "yo", "txt": "/pdf", "f": 0.3},
+                {"de": "bot", "txt": "Te mando 2 PDF de hoy que te faltaban.", "f": 0.45},
+                {"de": "bot", "pdf": "guia-6aec72b6.pdf", "f": 0.6},
+                {"de": "bot", "pdf": "guia-6aec75fa.pdf", "f": 0.7}],
+     "voz": "Y algo nuevo: mandá barra pdf, solo, y el bot te manda los PDF de las guías de hoy que no te llegaron. "
+            "Sin copiar números."},
+    {"tipo": "paso", "numero": 8, "icono": "idea", "etiqueta": "Nuevo", "titulo": "Pedidos de mejora",
      "texto": "Cuando alguien manda /mejora, te llega acá y queda anotado en GitHub.",
      "charla": [{"de": "bot", "txt": "💡 Pedido de mejora de JUAN PEREZ:\n«que me avise cuando sale la guía»\nAnotado en GitHub: …/issues/12", "f": 0.35}],
-     "voz": "Cuando un chofer o una cantera manda barra mejora, te llega acá, y queda anotado en GitHub para hacerlo después."},
-    {"tipo": "paso", "numero": 6, "icono": "guia", "etiqueta": "Nuevo · PDF", "titulo": "El PDF de cualquier guía",
-     "texto": "Toda guía llega con su PDF. Si falta uno: /pdf y el link o el número de la guía.",
-     "charla": [{"de": "yo", "txt": "/pdf 6aec62107f667a4237089b9f", "f": 0.4},
-                {"de": "bot", "pdf": "guia-6aec62107f667a4237089b9f.pdf", "f": 0.7}],
-     "voz": "Toda guía llega con su PDF. Si te falta uno, mandá barra pdf, y el link de la guía. Te lo reenvía."},
-    {"tipo": "paso", "numero": 7, "icono": "reloj", "etiqueta": "Control", "titulo": "Cómo va el día",
-     "texto": "/estado: guías de hoy y pedidos pendientes. /pausa frena la emisión sola; /seguir la vuelve a prender.",
-     "charla": [{"de": "yo", "txt": "/estado", "f": 0.15},
-                {"de": "bot", "txt": "Modo: EMITE\nEmitidas hoy: 7 de 20\nChoferes dados de alta: 12\nPedidos pendientes: 0", "f": 0.35},
-                {"de": "yo", "txt": "/pausa", "f": 0.65},
-                {"de": "bot", "txt": "⏸ Emisión automática en pausa: todo pedido te lo consulto.", "f": 0.8}],
-     "voz": "Barra estado te dice cuántas guías salieron hoy, y si hay pedidos esperando. "
-            "Barra pausa frena la emisión automática: todo te lo consulta a vos. Barra seguir la vuelve a prender."},
-    {"tipo": "paso", "numero": 8, "icono": "probeta", "etiqueta": "Cuidado", "titulo": "Probar con una guía real",
-     "texto": "/prueba sola revisa el sistema sin crear nada. Con un pedido atrás, emite una guía DE VERDAD.",
-     "charla": [{"de": "yo", "txt": "/prueba guía a Tunuyán TR21 Perez", "f": 0.35},
-                {"de": "bot", "guia": True, "f": 0.7}],
-     "voz": "Barra prueba, sola, revisa el sistema sin crear nada. Pero con un pedido atrás, emite una guía de verdad, "
-            "al instante. Usala solo cuando haga falta."},
+     "voz": "Cuando un chofer o una cantera pide un cambio con barra mejora, te llega acá, y queda anotado para hacerlo después."},
     {"tipo": "cierre", "fondo": "ciruela", "titulo": "¡Listo, Marcelo!",
-     "texto": "¿Te olvidaste de algo? Tocá Menú: ahí está todo.",
-     "voz": "Y si te olvidás de algo, tocá Menú: ahí está todo."},
+     "texto": "Los comandos van siempre por privado al bot: en el grupo no los lee. ¿Te olvidaste de uno? Tocá Menú.",
+     "voz": "Acordate: estos comandos van siempre por privado al bot, porque en el grupo no los lee. "
+            "Y si te olvidás de alguno, tocá Menú."},
 ]
 
 VIDEOS = {"choferes": CHOFERES, "marcelo": MARCELO}
@@ -177,6 +185,11 @@ def hacer(nombre, guion, salida, page):
             e["charla"] = [dict({k: v for k, v in m.items() if k != "f"}, t=en(m["f"])) for m in e.get("charla", [])]
             if "menu" in e:
                 e["menu"] = {"t": en(e["menu"]["f"]), "items": e["menu"]["items"]}
+            if "buscar" in e:
+                b = e["buscar"]
+                e["buscar"] = {"texto": b["texto"], "desde": en(b["desde"]), "toca": en(b["toca"]), "hasta": en(b["hasta"])}
+            if "ficha" in e:
+                e["ficha"] = {"tipo": e["ficha"]["tipo"], "datos": e["ficha"]["datos"], "t": en(e["ficha"]["f"])}
             if "bloques" in e:
                 e["bloques"] = [[a, b, en(f)] for a, b, f in e["bloques"]]
                 e["ejemplo_t"] = en(e.pop("ejemplo_f"))
