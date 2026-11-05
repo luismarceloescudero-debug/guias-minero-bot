@@ -101,7 +101,8 @@ Iniciar en el bot nuevo.
   si la llaman distinto, sumá el alias en `datos/flota.json` → `canteras` y recargá `FLOTA_JSON`.
 - **Propios** (vos, por privado): `/flota` muestra los conjuntos; `/chofer 33765886 SANTIAGO MUÑOZ` agrega o
   corrige un chofer (si un `/alta` falla, el bot te avisa con el DNI que escribió); `/conjunto TR18 BA14 Torres` cambia el
-  conjunto (y el chofer, si lo nombrás; y los ejes del conjunto entero si ponés `5 ejes`); `/batea BA23 AB123CD` agrega una batea; `/baja BA14` (o la
+  conjunto (y el chofer, si lo nombrás; si ponés `5 ejes`, el bot controla que dé eso y si no, no guarda);
+  `/batea BA23 AB123CD` agrega una batea (de 3 ejes; si tiene otros: `/batea BA23 AB123CD 2 ejes`); `/baja BA14` (o la
   patente) da de baja una batea vendida y la saca de su conjunto; `/tractor TR40 AB123CD 6` agrega un
   tractor, y `/tractor TR40 AB123CD 6 BA23 Torres` lo agrega **con su batea y su chofer** en el mismo
   mensaje (la batea tiene que estar cargada y el chofer en la lista: si no, el bot te dice qué falta y
@@ -150,6 +151,23 @@ python docs/tutorial/hacer_videos.py ../tutorial choferes   # uno solo
 
 `docs/tutorial/escenario.html` es el dibujo (copia del flyer); el script lo filma cuadro por cuadro.
 Necesita `ffmpeg` e internet (letras de Google Fonts y la voz `es-AR-TomasNeural`). Los MP4 no se suben al repo.
+
+## Ejes y pesos
+
+El bot **suma los ejes**: ejes del tractor + ejes de su batea. Así, al cambiar de batea con `/conjunto`, el
+total (y con él la tara, el neto y el bruto) se acomoda solo.
+
+| Tractores | Ejes del tractor | + batea | Total | Bruto |
+|---|---|---|---|---|
+| TR14, TR18, TR20, TR35 | 2 | 3 | 5 | 42 t (17 + 25) |
+| TR21, TR23, TR32, TR34 | 3 | 3 | 6 | 45 t (18 + 27) |
+| VL11 (sin batea) | 2 | — | 2 | 14 t (7 + 7) |
+
+- En `datos/flota.json`, `ejes` de cada tractor es el total con su batea de siempre; el bot le resta los de
+  la batea para saber los del tractor (o usa `ejes_tractor` si está). Las bateas tienen 3 ejes salvo las que
+  figuran en `ejes_bateas` (se cargan con `/batea BA23 AB123CD 2 ejes`).
+- `/tractor TR40 AB123CD 2` (2 o 3) son los ejes del tractor; con 4 o más (`/tractor TR40 AB123CD 6`) es el
+  total con la batea. La respuesta muestra la suma: `6 ejes (3 + 3)`.
 
 ## Datos
 
