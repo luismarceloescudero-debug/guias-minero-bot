@@ -128,6 +128,19 @@ Iniciar en el bot nuevo.
   cualquier guía ya emitida. Para probarlo sin Telegram: Actions → bot → Run workflow → campo `pdf` con
   el ID de la guía (corre `python -m bot --pdf <ID>` y te lo manda a vos).
 
+## Video tutorial
+
+Video vertical de ~70 s para mandar a choferes y canteras (botón Menú, `/alta`, pedir la guía, PDF y
+`/mejora`), con voz argentina y datos inventados. Se regenera cuando cambia el bot:
+
+```
+pip install pillow edge-tts
+python docs/tutorial/hacer_video.py ../tutorial/tutorial-guias-hormiserv.mp4
+```
+
+Necesita `ffmpeg` e internet (la voz `es-AR-TomasNeural` es de edge-tts). El guion está en `escenas()`.
+El MP4 no se sube al repo.
+
 ## Datos
 
 `datos/flota.json` (tractores, bateas, choferes con DNI, lugares, canteras) **no se sube a git**.
