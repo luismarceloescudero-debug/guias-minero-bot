@@ -3,11 +3,12 @@
 | Archivo | Qué hace |
 |---|---|
 | `bot/__main__.py` | Entrada: `python -m bot` (una pasada, Actions), `--continuo` (PC), `--red` (prueba de red) |
-| `bot/flujo.py` | Estado persistente y lógica: altas, pedidos, confirmación del conjunto, consultas al admin, emisión, grupos, pedidos a canteras de terceros y reenvío de su respuesta |
+| `bot/flujo.py` | Estado persistente y lógica: menú de comandos, `/mejora`, altas de propios, altas, pedidos, confirmación del conjunto, consultas al admin, emisión, grupos, pedidos a canteras de terceros y reenvío de su respuesta |
 | `bot/pedidos.py` | Interpreta el texto del chofer (destino, origen, TR/BA, patentes, Frettes) y la regla de pesos |
 | `bot/guia.py` | Busca guías anteriores para copiar, arma la guía nueva, la valida y arma el resumen |
 | `bot/sistema.py` | Cliente de la API del sistema de guías (login, listar, crear, camiones, cargas) |
-| `bot/telegram.py` | Cliente mínimo de la Bot API de Telegram |
+| `bot/telegram.py` | Cliente mínimo de la Bot API de Telegram (mensajes, PDF, botones, menú de comandos) |
+| `bot/github.py` | Cliente mínimo de GitHub: crea los issues de `/mejora` |
 | `datos/flota.json` | Flota real (fuera de git; secreto `FLOTA_JSON`) |
 | `datos/flota.ejemplo.json` | Misma estructura con DNIs inventados (tests) |
 | `.github/workflows/bot.yml` | Corre el bot (lo arranca el despertador; respaldo cada hora) y guarda el estado en la rama `estado` |

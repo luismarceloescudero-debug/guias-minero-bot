@@ -104,8 +104,21 @@ tope diario. Al terminar se vuelve a `ENSAYO=0`; la guía de ensayo queda con lo
   batea, la batea sale del conjunto.
 - VL11 (OJV377, 2 ejes): 7 / 7 / 14 tn (la planilla del 29/10 lo tuvo un rato en 7 / 8 / 15).
 - Propio o terceros da igual: sin "Mis Camiones" la guía va como `contratado` con las patentes a mano.
-- Los propios se actualizan por Telegram (`/conjunto`, `/batea`, `/baja`, `/tractor`): quedan en
-  `estado.flota_cambios` y se aplican sobre la flota base con `aplicar_cambios`.
+- Los propios se actualizan por Telegram (`/conjunto`, `/batea`, `/baja`, `/tractor`, `/chofer`): quedan en
+  `estado.flota_cambios` y se aplican sobre la flota base con `aplicar_cambios`. Desde el 05/11
+  `/tractor` acepta batea y chofer en el mismo mensaje (el cambio `tractor` lleva `ba` y `dni`) y cada
+  comando contesta una línea con lo que quedó.
+
+## Menú de comandos y /mejora (05/11/2026)
+
+- El menú de Telegram se carga con `setMyCommands` desde el bot (`Bot.cargar_menu`, al arrancar cada
+  corrida), solo si cambió: guarda un hash en `estado.menu_hash`. Dos menús: `default` (choferes y
+  canteras) y `chat` del admin (todos los comandos). Si Telegram falla, se reintenta la corrida siguiente.
+- `/mejora <texto>` (pedido de Marcelo: que choferes y canteras puedan pedir cambios): solo para gente
+  dada de alta. Avisa al admin y crea un issue con etiqueta `mejora` usando el `GITHUB_TOKEN` del
+  workflow (`permissions: issues: write`, `GH_TOKEN` y `GITHUB_REPOSITORY` en "Procesar Telegram";
+  cliente en `bot/github.py`). Si la etiqueta da 422 se crea sin etiqueta; si GitHub falla, el aviso al
+  admin sale igual. El cuerpo lleva texto, quién (nombre y usuario de Telegram, sin DNI) y fecha.
 
 ## Despertador en Cloudflare (30/10/2026)
 

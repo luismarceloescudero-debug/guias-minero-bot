@@ -76,7 +76,7 @@ En `@BotFather` → `/mybots` → el bot → **Edit Bot** (o los comandos suelto
 | Foto | `/setuserpic` | `docs/marca/avatar-bot.png` |
 | Descripción (la ven antes de tocar Iniciar) | `/setdescription` | Pedí acá tu guía de transporte de áridos de Hormiserv. Primero /alta con tu DNI o CUIL (canteras: CUIT y razón social). Después: guía a San Martín TR21 BA15 |
 | "Acerca de" (perfil) | `/setabouttext` | Guías de transporte minero de Hormiserv SRL. |
-| Comandos | `/setcommands` | `alta - Darte de alta (DNI o CUIL; canteras: CUIT y razón social)`<br>`id - Ver tu ID de Telegram`<br>`start - Cómo usar el bot` |
+| Comandos | (solo) | **No hace falta `/setcommands`**: el bot carga el menú solo (`setMyCommands`) en la primera corrida y cada vez que cambia. Todos ven `start`, `alta`, `id` y `mejora`; vos, en tu chat, además los de admin. |
 
 Foto del grupo de choferes: `docs/marca/foto-grupo.png`. Las dos se regeneran con
 `python docs/marca/dibujar_perfil.py docs/marca/avatar-bot.png docs/marca/foto-grupo.png`.
@@ -103,8 +103,19 @@ Iniciar en el bot nuevo.
   corrige un chofer (si un `/alta` falla, el bot te avisa con el DNI que escribió); `/conjunto TR18 BA14 Torres` cambia el
   conjunto (y el chofer, si lo nombrás); `/batea BA23 AB123CD` agrega una batea; `/baja BA14` (o la
   patente) da de baja una batea vendida y la saca de su conjunto; `/tractor TR40 AB123CD 6` agrega un
-  tractor. Se guardan en el estado del bot, encima de `datos/flota.json`. No tocan Mis Camiones del
-  sistema: un camión que no esté ahí sale como **terceros** (contratado) con las patentes a mano.
+  tractor, y `/tractor TR40 AB123CD 6 BA23 Torres` lo agrega **con su batea y su chofer** en el mismo
+  mensaje (la batea tiene que estar cargada y el chofer en la lista: si no, el bot te dice qué falta y
+  no guarda nada). Cada comando contesta **una línea** con lo que quedó (ej. `✅ Tractor agregado: TR40
+  (AB123CD) + BA23 (…) · 6 ejes · Torres`); la flota entera, con `/flota`. Se guardan en el estado del
+  bot, encima de `datos/flota.json`. No tocan Mis Camiones del sistema: un camión que no esté ahí sale
+  como **terceros** (contratado) con las patentes a mano.
+- **Pedir cambios al bot** (cualquiera dado de alta: chofer, cantera o vos): `/mejora` y el texto, ej.
+  `/mejora que me avise cuando sale la guía`. Te llega a vos por Telegram (quién lo pidió y qué) y queda
+  anotado como **issue** en GitHub con la etiqueta `mejora` (título = primeras palabras). Al que lo pidió
+  le contesta "Recibido, se lo pasé a Marcelo". Si GitHub falla, el aviso te llega igual.
+- **Menú de comandos**: el botón «Menú» de Telegram lo carga el bot solo. Choferes y canteras ven
+  `/start`, `/alta`, `/id` y `/mejora`; vos ves además `/estado`, `/flota`, `/chofer`, `/tractor`,
+  `/batea`, `/conjunto`, `/baja`, `/pausa`, `/seguir` y `/prueba`.
 - Vos (admin): `/estado`, `/pausa`, `/seguir`, botones Emitir / Cancelar en las consultas, y:
   - `/prueba`: revisa sitio, login, guías, Mis Camiones y límites, y cómo sale cada tractor (propio
     con su batea, propio con la batea a mano, o terceros). No crea nada.
