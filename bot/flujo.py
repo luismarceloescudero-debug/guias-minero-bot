@@ -876,9 +876,16 @@ class Bot:
         link = self.sistema.link(guia_id)
         # Siempre va el resumen con el link, para controlar lo que salió (sobre todo si no se preguntó antes)
         self.tg.enviar(p["chat"], f"✅ Guía emitida\n{texto}\n{link}", p["msg"])
-        self.mandar_pdf(p["chat"], guia_id, f"Guía {guia_id} – {p['nombre']}", p["msg"])
+        doc = self.mandar_pdf(p["chat"], guia_id, f"Guía {guia_id} – {p['nombre']}", p["msg"])
         if p["chat"] != self.admin:
             self.tg.enviar(self.admin, f"✅ Guía emitida\n{texto}\n{link}")
+            # La copia de Marcelo también lleva el PDF: se copia el que recibió el chofer (sin volver a bajarlo).
+            # Si el PDF no salió, mandar_pdf ya le avisó con el motivo.
+            if doc:
+                try:
+                    self.tg.copiar(p["chat"], doc["message_id"], self.admin)
+                except (RuntimeError, OSError, KeyError):
+                    self.mandar_pdf(self.admin, guia_id, f"Guía {guia_id} – {p['nombre']}")
 
     # ---------- ensayo: una guía de prueba diferida que se edita en cada prueba ----------
 
