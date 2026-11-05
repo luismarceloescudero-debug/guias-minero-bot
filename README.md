@@ -101,7 +101,7 @@ Iniciar en el bot nuevo.
   si la llaman distinto, sumá el alias en `datos/flota.json` → `canteras` y recargá `FLOTA_JSON`.
 - **Propios** (vos, por privado): `/flota` muestra los conjuntos; `/chofer 33765886 SANTIAGO MUÑOZ` agrega o
   corrige un chofer (si un `/alta` falla, el bot te avisa con el DNI que escribió); `/conjunto TR18 BA14 Torres` cambia el
-  conjunto (y el chofer, si lo nombrás); `/batea BA23 AB123CD` agrega una batea; `/baja BA14` (o la
+  conjunto (y el chofer, si lo nombrás; y los ejes del conjunto entero si ponés `5 ejes`); `/batea BA23 AB123CD` agrega una batea; `/baja BA14` (o la
   patente) da de baja una batea vendida y la saca de su conjunto; `/tractor TR40 AB123CD 6` agrega un
   tractor, y `/tractor TR40 AB123CD 6 BA23 Torres` lo agrega **con su batea y su chofer** en el mismo
   mensaje (la batea tiene que estar cargada y el chofer en la lista: si no, el bot te dice qué falta y
@@ -125,7 +125,8 @@ Iniciar en el bot nuevo.
 - Toda guía emitida llega con el resumen, el link y el PDF adjunto (`guia-<ID>.pdf`), al que la pidió y
   también a vos en la copia (el bot te copia el mismo PDF que recibió el chofer). Si el PDF no
   sale (el sistema tarda en generarlo: se reintenta 3 veces cada 5 s; o Telegram lo rechaza), el motivo
-  queda en el log de Actions y te llega un aviso con el link. `/pdf <ID o link>` te reenvía el PDF de
+  queda en el log de Actions y te llega un aviso con el link. `/pdf` solo te reenvía los PDF de las guías de hoy que no te llegaron (sin copiar números);
+  `/pdf <ID o link>` te reenvía el PDF de
   cualquier guía ya emitida. Para probarlo sin Telegram: Actions → bot → Run workflow → campo `pdf` con
   el ID de la guía (corre `python -m bot --pdf <ID>` y te lo manda a vos).
 
