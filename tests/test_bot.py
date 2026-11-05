@@ -542,6 +542,15 @@ class TestFlujo(unittest.TestCase):
         for dato in ("Guía emitida", "CHOFER EJEMPLO 5", "TR21 (AD291BF)", "Tunuyán", "guiadownload/nuevo123"):
             self.assertIn(dato, aviso)
 
+    def test_la_copia_de_marcelo_trae_el_pdf(self):
+        # Caso real 05/11: los choferes recibían el PDF, pero la copia de Marcelo llegaba sin PDF.
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guia para TUNUYAN TR21 BA15 6 EJES dni 90000005", 70))
+        url = "https://transporteminero.mendoza.gov.ar/guiadownload/nuevo123"
+        self.assertEqual(self.tg.documentos, [(CHOFER, url)])
+        self.assertIn((CHOFER, 900, ADMIN, None), self.tg.copiados)
+        self.assertIn("Guía emitida", self.tg.a(ADMIN)[-1]["texto"])
+
     def test_caso_real_29_10_conjunto_de_otro_chofer(self):
         # La cuenta es de un chofer (EJEMPLO 3) y pide con TR20-BA20, el conjunto habitual de EJEMPLO 1:
         # no se emite sin confirmar, avisa de quién es el conjunto y ofrece cambiarlo con un toque.
