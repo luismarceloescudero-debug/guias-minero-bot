@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -49,7 +50,10 @@ class FakeTG:
         self.copiados.append((desde_chat, message_id, chat_id, responder_a))
 
     def enviar_documento(self, chat_id, url, titulo=None, responder_a=None):
+        if getattr(self, "falla_pdf", False):
+            raise RuntimeError("no pude subir el archivo: HTTP 404 al bajarlo; ni pasarle el link a Telegram: HTTP 400")
         self.documentos = getattr(self, "documentos", []) + [(chat_id, url)]
+        return {"message_id": 900, "document": {"file_name": "guia.pdf"}}
 
     def responder_boton(self, *a, **k):
         pass
@@ -596,7 +600,8 @@ class TestComandosNuevos(unittest.TestCase):
         self.assertEqual(s2, {"type": "chat", "chat_id": ADMIN})
         self.assertEqual([c for c, _ in todos], ["start", "alta", "id", "mejora"])
         self.assertEqual([c for c, _ in admin], ["start", "alta", "id", "mejora", "estado", "flota", "chofer",
-                                                 "tractor", "batea", "conjunto", "baja", "pausa", "seguir", "prueba"])
+                                                 "tractor", "batea", "conjunto", "baja", "pausa", "seguir", "prueba",
+                                                 "pdf"])
         self.assertTrue(all(0 < len(d) <= 256 and c.islower() for c, d in admin))
         # Otra corrida con el mismo menú no lo vuelve a mandar
         otro = Bot(self.tg, FakeSistema(), FLOTA, Estado(self.estado.ruta), ADMIN)
@@ -714,3 +719,111 @@ class TestGitHub(unittest.TestCase):
         gh._post_issue = post
         self.assertEqual(gh.crear_issue("t", "c", ["mejora"]), "https://github.com/x/y/issues/9")
         self.assertEqual(llamadas, [["mejora"], []])
+
+
+class TestPDF(unittest.TestCase):
+    GID = "6aec62107f667a4237089b9f"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.estado = Estado(Path(self.tmp.name) / "estado.json")
+        self.tg, self.sis = FakeTG(), FakeSistema()
+        self.bot = Bot(self.tg, self.sis, FLOTA, self.estado, ADMIN, emitir=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_pdf_reenvia_una_guia_por_id_o_link(self):
+        url = f"https://transporteminero.mendoza.gov.ar/guiadownload/{self.GID}"
+        self.bot.procesar(msg(ADMIN, f"/pdf {self.GID}"))
+        self.bot.procesar(msg(ADMIN, f"/pdf {url}"))
+        self.assertEqual(self.tg.documentos, [(ADMIN, url), (ADMIN, url)])
+        self.bot.procesar(msg(ADMIN, "/pdf cualquiera"))
+        self.assertIn("Decime el ID", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(msg(CHOFER, f"/pdf {self.GID}"))  # solo el admin
+        self.assertEqual(len(self.tg.documentos), 2)
+
+    def test_si_el_pdf_no_sale_avisa_al_admin_con_el_motivo(self):
+        self.tg.falla_pdf = True
+        self.bot.procesar(msg(ADMIN, "/prueba guía a Tunuyán TR32 dni 90000003", 110))
+        self.assertEqual(len(self.sis.creadas), 1)  # la guía sale igual
+        aviso = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("No pude mandar el PDF de la guía nuevo123", aviso)
+        self.assertIn("HTTP 404 al bajarlo", aviso)
+        self.assertIn("guiadownload/nuevo123", aviso)
+
+
+class RespuestaFalsa:
+    def __init__(self, cuerpo, tipo="application/pdf"):
+        self.cuerpo, self.headers = cuerpo, {"Content-Type": tipo}
+
+    def read(self):
+        return self.cuerpo
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class TestTelegramDocumento(unittest.TestCase):
+    URL = "https://transporteminero.mendoza.gov.ar/guiadownload/abc"
+
+    def setUp(self):
+        from unittest import mock
+        from bot import telegram as T
+        self.pedidos, self.respuestas = [], []
+        self.tg = T.Telegram("TOKEN")
+        self.parches = [mock.patch.object(T.urllib.request, "urlopen", side_effect=self.urlopen),
+                        mock.patch.object(T.time, "sleep")]
+        for p in self.parches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.parches:
+            p.stop()
+
+    def urlopen(self, req, timeout=None):
+        self.pedidos.append(req)
+        r = self.respuestas.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    def test_sube_el_pdf_como_multipart_bien_armado(self):
+        self.respuestas = [RespuestaFalsa(b"%PDF-1.4 hola"),
+                           RespuestaFalsa(json.dumps({"ok": True, "result": {"message_id": 7}}).encode())]
+        self.assertEqual(self.tg.enviar_documento(55, self.URL, "Guía abc – X", 12), {"message_id": 7})
+        bajada, subida = self.pedidos
+        self.assertEqual(bajada.full_url, self.URL)
+        self.assertIn("Mozilla", bajada.get_header("User-agent"))
+        self.assertTrue(subida.full_url.endswith("/sendDocument"))
+        limite = subida.get_header("Content-type").split("boundary=")[1]
+        cuerpo = subida.data
+        self.assertTrue(cuerpo.startswith(f"--{limite}\r\n".encode()))
+        self.assertTrue(cuerpo.endswith(f"--{limite}--\r\n".encode()))
+        for campo, valor in (("chat_id", "55"), ("reply_to_message_id", "12"),
+                             ("allow_sending_without_reply", "true"), ("caption", "Guía abc – X")):
+            self.assertIn(f'name="{campo}"\r\n\r\n{valor}\r\n'.encode(), cuerpo)
+        self.assertIn(b'name="document"; filename="guia-abc.pdf"\r\nContent-Type: application/pdf\r\n\r\n'
+                      b"%PDF-1.4 hola\r\n", cuerpo)
+
+    def test_reintenta_si_el_pdf_todavia_no_esta(self):
+        self.respuestas = [RespuestaFalsa(b"<html>generando</html>", "text/html"), RespuestaFalsa(b"%PDF-1.4"),
+                           RespuestaFalsa(json.dumps({"result": {"message_id": 8}}).encode())]
+        self.assertEqual(self.tg.enviar_documento(55, self.URL), {"message_id": 8})
+
+    def test_si_fallan_los_dos_intentos_dice_por_que(self):
+        import io
+        import urllib.error as E
+
+        def no_esta():
+            return E.HTTPError(self.URL, 404, "nf", {}, io.BytesIO(b""))
+        self.respuestas = [no_esta(), no_esta(), no_esta(),
+                           E.HTTPError("x", 400, "bad", {}, io.BytesIO(b'{"description":"wrong file"}'))]
+        with self.assertRaises(RuntimeError) as cm:
+            self.tg.enviar_documento(55, self.URL)
+        self.assertIn("HTTP 404 al bajarlo", str(cm.exception))
+        self.assertIn("HTTP 400", str(cm.exception))
+        self.assertNotIn("TOKEN", str(cm.exception))

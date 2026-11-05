@@ -24,6 +24,7 @@ AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, 
                "/tractor TR40 AB123CD 6 (y si querés, la batea y el chofer: /tractor TR40 AB123CD 6 BA23 Torres)\n"
                "Pedidos de cambios al bot: /mejora y el texto (lo puede mandar cualquiera dado de alta; "
                "te llega a vos y queda anotado en GitHub).\n"
+               "PDF de una guía ya emitida: /pdf <ID o link de la guía>\n"
                "Para probar vos mismo: /alta <DNI de la lista> (hacés de chofer) y "
                "/alta <CUIT> <razón social> (hacés de cantera, ej. Frettes).\n"
                "En un grupo: agregame y mandá /grupo ahí.")
@@ -41,7 +42,8 @@ MENU_ADMIN = MENU_TODOS + [("estado", "Modo, guías de hoy y pedidos pendientes"
                            ("baja", "Dar de baja una batea: /baja BA14"),
                            ("pausa", "Pausar la emisión automática"),
                            ("seguir", "Reanudar la emisión automática"),
-                           ("prueba", "Probar el sistema (con un pedido: guía REAL)")]
+                           ("prueba", "Probar el sistema (con un pedido: guía REAL)"),
+                           ("pdf", "Reenviar el PDF de una guía: /pdf ID o link")]
 PALABRAS_DE_ALTA = {"CON", "SIN", "BATEA", "CHOFER", "EJES", "EJE", "DNI", "DE", "Y", "VA", "LO", "MANEJA"}
 
 
@@ -234,6 +236,11 @@ class Bot:
                       f"Pedidos pendientes: {len(abiertos)}"]
             lineas += [f"• {p['nombre']}: {p['texto']!r} ({p['estado']})" for p in abiertos]
             return self.tg.enviar(chat, "\n".join(lineas))
+        if cmd == "/pdf":
+            gid = arg.strip().rstrip("/").rsplit("/", 1)[-1]
+            if not re.fullmatch(r"[0-9a-f]{24}", gid):
+                return self.tg.enviar(chat, "Decime el ID o el link de la guía, ej: /pdf 6aec62107f667a4237089b9f")
+            return self.mandar_pdf(chat, gid, f"Guía {gid}")
         if cmd == "/prueba":
             return self._prueba_real(uid, chat, arg, m) if arg.strip() else self._prueba(chat)
         return self.tg.enviar(chat, AYUDA_ADMIN)
@@ -341,6 +348,16 @@ class Bot:
         if f.get("bateas_de_baja"):
             lineas.append("Dadas de baja: " + ", ".join(f["bateas_de_baja"]))
         return "\n".join(lineas)
+
+    def mandar_pdf(self, chat, guia_id, titulo, responder_a=None):
+        """Manda el PDF de la guía como archivo. Si no sale, lo dice en el log y le avisa al admin."""
+        try:
+            return self.tg.enviar_documento(chat, self.sistema.link(guia_id), titulo, responder_a)
+        except Exception as e:  # noqa: BLE001 - el link ya salió en el resumen: no se corta nada
+            print(f"No salió el PDF de la guía {guia_id}: {e}", file=sys.stderr)
+            self.tg.enviar(self.admin, f"⚠️ No pude mandar el PDF de la guía {guia_id} a Telegram: {e}"[:900]
+                           + f"\nEl link: {self.sistema.link(guia_id)}")
+            return None
 
     def _prueba(self, chat):
         """Prueba cada llamada que usa el bot y dice cuál falla. No crea nada."""
@@ -859,7 +876,7 @@ class Bot:
         link = self.sistema.link(guia_id)
         # Siempre va el resumen con el link, para controlar lo que salió (sobre todo si no se preguntó antes)
         self.tg.enviar(p["chat"], f"✅ Guía emitida\n{texto}\n{link}", p["msg"])
-        self.tg.enviar_documento(p["chat"], link, f"Guía {guia_id} – {p['nombre']}", p["msg"])  # el PDF
+        self.mandar_pdf(p["chat"], guia_id, f"Guía {guia_id} – {p['nombre']}", p["msg"])
         if p["chat"] != self.admin:
             self.tg.enviar(self.admin, f"✅ Guía emitida\n{texto}\n{link}")
 

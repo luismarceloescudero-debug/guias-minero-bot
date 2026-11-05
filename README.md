@@ -122,7 +122,11 @@ Iniciar en el bot nuevo.
   - `/prueba guía a Tunuyán TR32 Martinez`: **prueba real, sin confirmaciones**. Emite la guía de verdad
     al instante (aunque `EMITIR` esté en 0, sin tope diario ni control de duplicados) y te llega el
     resumen, el link y el **PDF**. Solo la frenan las validaciones (pesos, departamento, conductor).
-- Toda guía emitida llega con el resumen, el link y el PDF adjunto (`guia-<ID>.pdf`).
+- Toda guía emitida llega con el resumen, el link y el PDF adjunto (`guia-<ID>.pdf`). Si el PDF no
+  sale (el sistema tarda en generarlo: se reintenta 3 veces cada 5 s; o Telegram lo rechaza), el motivo
+  queda en el log de Actions y te llega un aviso con el link. `/pdf <ID o link>` te reenvía el PDF de
+  cualquier guía ya emitida. Para probarlo sin Telegram: Actions → bot → Run workflow → campo `pdf` con
+  el ID de la guía (corre `python -m bot --pdf <ID>` y te lo manda a vos).
 
 ## Datos
 
