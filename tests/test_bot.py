@@ -439,8 +439,9 @@ class TestFlujo(unittest.TestCase):
         self.assertNotIn("BA14", f["bateas"])
         self.assertIn("AB108XC", f["bateas_de_baja"])
         self.assertNotIn("batea", f["tractores"]["TR14"])  # la batea vendida se saca del conjunto
-        self.assertEqual((f["tractores"]["TR40"]["dominio"], f["tractores"]["TR40"]["ejes"]), ("AC999ZZ", 6))
-        self.assertIn("Tractor agregado: TR40 (AC999ZZ) + sin batea · 6 ejes · sin chofer",
+        # "6" es el total con batea: el tractor tiene 3; sin batea todavía, el conjunto suma 3
+        self.assertEqual((f["tractores"]["TR40"]["dominio"], f["tractores"]["TR40"]["ejes_tractor"]), ("AC999ZZ", 3))
+        self.assertIn("Tractor agregado: TR40 (AC999ZZ) + sin batea · 3 ejes · sin chofer",
                       self.tg.a(ADMIN)[-1]["texto"])
         # Los cambios quedan en el estado: otra corrida del bot los ve igual
         otro = Bot(self.tg, self.sis, FLOTA, self.estado, ADMIN)
@@ -633,12 +634,12 @@ class TestComandosNuevos(unittest.TestCase):
         t = self.bot.flota["tractores"]["TR40"]
         self.assertEqual((t["dominio"], t["ejes"], t["batea"], t["chofer"]), ("AB124CD", 6, "BA23", "90000006"))
         respuesta = self.tg.a(ADMIN)[-1]["texto"]
-        self.assertTrue(respuesta.startswith("✅ Tractor agregado: TR40 (AB124CD) + BA23 (AB123CD) · 6 ejes · "
+        self.assertTrue(respuesta.startswith("✅ Tractor agregado: TR40 (AB124CD) + BA23 (AB123CD) · 6 ejes (3 + 3) · "
                                              "Chofer Ejemplo 6"))
         self.assertNotIn("TR14", respuesta)  # una línea, no la flota entera
         # Corregir el mismo tractor dice "actualizado" y conserva batea y chofer
         self.bot.procesar(msg(ADMIN, "/tractor TR40 AB124CD 5"))
-        self.assertIn("Tractor actualizado: TR40 (AB124CD) + BA23 (AB123CD) · 5 ejes · Chofer Ejemplo 6",
+        self.assertIn("Tractor actualizado: TR40 (AB124CD) + BA23 (AB123CD) · 5 ejes (2 + 3) · Chofer Ejemplo 6",
                       self.tg.a(ADMIN)[-1]["texto"])
 
     def test_tractor_con_chofer_por_nombre(self):
@@ -795,6 +796,50 @@ class TestPDFPendientes(unittest.TestCase):
         self.bot.procesar(msg(ADMIN, "/conjunto TR18 BA14 5 ejes 90000006 Godoy Cruz"))
         self.assertEqual(self.bot.flota["tractores"]["TR18"]["ejes"], 5)
         self.assertIn("5 ejes", self.tg.a(ADMIN)[-1]["texto"])
+
+
+class TestEjesSumados(unittest.TestCase):
+    """Datos de Marcelo 05/11: TR14/18/20/35 tienen 2 ejes, TR21/23/32/34 tienen 3; las bateas, 3."""
+    setUp, tearDown = TestPDF.setUp, TestPDF.tearDown
+
+    def ejes(self, tr):
+        return self.bot.flota["tractores"][tr]["ejes"]
+
+    def test_la_flota_base_queda_igual(self):
+        self.assertEqual([self.ejes(k) for k in ("TR14", "TR18", "TR20", "TR35", "TR21", "TR23", "TR32", "TR34", "VL11")],
+                         [5, 5, 5, 5, 6, 6, 6, 6, 2])
+
+    def test_cambiar_de_batea_suma_solo(self):
+        self.bot.procesar(msg(ADMIN, "/conjunto TR35 BA22"))  # tractor de 2 ejes con batea de 3
+        self.assertEqual(self.ejes("TR35"), 5)
+        self.bot.procesar(msg(ADMIN, "/conjunto TR21 BA20"))  # tractor de 3 ejes
+        self.assertEqual(self.ejes("TR21"), 6)
+        self.assertIn("6 ejes (3 + 3)", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_batea_de_2_ejes(self):
+        self.bot.procesar(msg(ADMIN, "/batea BA30 AB123CD 2 ejes"))
+        self.assertIn("cargada, 2 ejes", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(msg(ADMIN, "/conjunto TR21 BA30"))
+        self.assertEqual(self.ejes("TR21"), 5)
+
+    def test_conjunto_con_ejes_que_no_dan_no_guarda(self):
+        antes = len(self.estado.d["flota_cambios"])
+        self.bot.procesar(msg(ADMIN, "/conjunto TR35 BA22 6 ejes"))
+        self.assertIn("No guardé nada", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertIn("TR35 tiene 2 ejes y BA22 tiene 3", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertEqual(len(self.estado.d["flota_cambios"]), antes)
+        self.assertEqual(self.bot.flota["tractores"]["TR35"]["batea"], "BA09")
+
+    def test_tractor_nuevo_con_ejes_del_tractor_o_total(self):
+        self.bot.procesar(msg(ADMIN, "/batea BA31 AC111AA"))
+        self.bot.procesar(msg(ADMIN, "/tractor TR41 AD222BB 2 BA31"))
+        self.assertEqual(self.ejes("TR41"), 5)
+        self.bot.procesar(msg(ADMIN, "/tractor TR42 AD333CC 6 BA31"))
+        self.assertEqual((self.bot.flota["tractores"]["TR42"]["ejes_tractor"], self.ejes("TR42")), (3, 6))
+
+    def test_baja_de_la_batea_deja_solo_los_del_tractor(self):
+        self.bot.procesar(msg(ADMIN, "/baja BA09"))
+        self.assertEqual(self.ejes("TR35"), 2)
 
 
 class RespuestaFalsa:

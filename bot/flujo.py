@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import guia as G
-from .pedidos import (RE_PATENTE, Pedido, alias_de_razon_social, aplicar_cambios, chofer_mencionado, chofer_por_dni, cuit_valido, dueño_habitual, tractores_de,
+from .pedidos import (RE_PATENTE, Pedido, alias_de_razon_social, aplicar_cambios, ejes_batea, chofer_mencionado, chofer_por_dni, cuit_valido, dueño_habitual, tractores_de,
                       formatear_cuit, interpretar, leer_identificacion, normalizar)
 from .sistema import ErrorSistema
 
@@ -285,15 +285,26 @@ class Bot:
                 return self.tg.enviar(chat, f"No conozco la batea {ba or '?'}. Cargala antes con /batea BA23 AB123CD")
             dni, _ = chofer_mencionado(sin_internos, f)
             cambio = {"op": "conjunto", "tr": tr, "ba": None if sin else ba}
-            ejes = re.search(r"\b([2-9])\s*EJES?\b", t)  # los ejes del conjunto entero (tractor + batea)
-            if ejes:
-                cambio["ejes"] = int(ejes.group(1))
             if dni:
                 cambio["dni"] = dni
+            # Los ejes se suman solos (tractor + batea). Si escribió "5 ejes", se controla que dé eso.
+            ejes = re.search(r"\b([2-9])\s*EJES?\b", t)
+            if ejes:
+                prueba = aplicar_cambios(self.flota_base, self.estado.d["flota_cambios"] + [cambio])
+                total, et = prueba["tractores"][tr]["ejes"], prueba["tractores"][tr]["ejes_tractor"]
+                if total != int(ejes.group(1)):
+                    detalle = f"{tr} tiene {et} ejes" + (f" y {ba} tiene {ejes_batea(prueba, ba)}" if ba and not sin else "")
+                    return self.tg.enviar(chat, f"⚠️ No guardé nada: {detalle}, eso da {total} ejes, no {ejes.group(1)}.\n"
+                                          f"Si la batea tiene otros ejes: /batea {ba or 'BA..'} <patente> 2 ejes. "
+                                          f"Si es el tractor: /tractor {tr} <patente> 3")
         elif cmd == "/batea":
             if not ba or not patente:
-                return self.tg.enviar(chat, "Decime el interno y la patente, ej: /batea BA23 AB123CD")
+                return self.tg.enviar(chat, "Decime el interno y la patente, ej: /batea BA23 AB123CD "
+                                      "(si no tiene 3 ejes: /batea BA23 AB123CD 2 ejes)")
             cambio = {"op": "batea", "ba": ba, "dominio": patente}
+            ejes = re.search(r"\b([1-4])\s*EJES?\b", t)
+            if ejes:
+                cambio["ejes"] = int(ejes.group(1))
         elif cmd == "/baja":
             if patente and not ba:
                 ba = next((k for k, v in f["bateas"].items() if v == patente), None)
@@ -343,7 +354,7 @@ class Bot:
         mis_camiones = ("\nPara que salga como propio en la guía, cargalo también en Mis Camiones del sistema "
                         "(si no, sale como terceros). Todo: /flota")
         if cmd == "/batea":
-            return f"✅ Batea {c['ba']} ({c['dominio']}) cargada." + mis_camiones
+            return f"✅ Batea {c['ba']} ({c['dominio']}) cargada, {ejes_batea(self.flota, c['ba'])} ejes." + mis_camiones
         if cmd == "/baja":
             return f"✅ Batea {c['ba']} dada de baja (y sacada de su conjunto). Todo: /flota"
         que = ("Tractor agregado" if nuevo else "Tractor actualizado") if cmd == "/tractor" else "Conjunto"
@@ -355,7 +366,8 @@ class Bot:
         ba = t.get("batea")
         batea = f"{ba} ({f['bateas'].get(ba, '?')})" if ba else "sin batea"
         chofer = chofer_por_dni(f, t.get("chofer")) if t.get("chofer") else None
-        return (f"{k} ({t['dominio']}) + {batea} · {t['ejes']} ejes · "
+        ejes = f"{t['ejes']} ejes ({t['ejes_tractor']} + {t['ejes'] - t['ejes_tractor']})" if ba else f"{t['ejes']} ejes"
+        return (f"{k} ({t['dominio']}) + {batea} · {ejes} · "
                 f"{chofer['nombre'].title() if chofer else 'sin chofer'}")
 
     def _texto_flota(self):

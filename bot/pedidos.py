@@ -153,21 +153,39 @@ def chofer_mencionado(texto, flota):
     return None, len(encontrados) > 1
 
 
+EJES_BATEA = 3  # casi todas las bateas tienen 3 ejes; las que no, se cargan con /batea BA23 AB123CD 2 ejes
+
+
+def ejes_batea(flota, ba):
+    return int((flota.get("ejes_bateas") or {}).get(ba, EJES_BATEA))
+
+
 def aplicar_cambios(flota, cambios):
-    """Flota base + cambios de propios hechos por Telegram (batea nueva, vendida, cambio de conjunto, tractor)."""
+    """Flota base + cambios de propios hechos por Telegram (batea nueva, vendida, cambio de conjunto, tractor).
+    Los ejes del conjunto se calculan siempre: ejes del tractor + ejes de su batea (por eso al cambiar de
+    batea se acomodan solos). En la flota base, "ejes" es el total con su batea de siempre."""
     f = copy.deepcopy(flota)
     f.setdefault("bateas_de_baja", [])
+    for t in f["tractores"].values():
+        if "ejes_tractor" not in t:
+            con_batea = t.get("batea") and not t.get("sin_batea")
+            t["ejes_tractor"] = t["ejes"] - ejes_batea(f, t["batea"]) if con_batea else t["ejes"]
     for c in cambios:
         op = c["op"]
         if op == "tractor":
             t = f["tractores"].setdefault(c["tr"], {"origen": "lujan"})
-            t.update(dominio=c["dominio"], ejes=c["ejes"])
+            t["dominio"] = c["dominio"]
             if c.get("ba"):  # /tractor TR40 AB123CD 6 BA23 Torres: el conjunto y el chofer en el mismo paso
                 t["batea"] = c["ba"]
+            # 2 o 3: los ejes del tractor solo. 4 o más: el total con la batea (se le restan los de la batea).
+            n = int(c["ejes"])
+            t["ejes_tractor"] = n if n <= 3 else n - (ejes_batea(f, t["batea"]) if t.get("batea") else EJES_BATEA)
             if c.get("dni"):
                 t["chofer"] = c["dni"]
         elif op == "batea":
             f["bateas"][c["ba"]] = c["dominio"]
+            if c.get("ejes"):
+                f.setdefault("ejes_bateas", {})[c["ba"]] = int(c["ejes"])
             f["bateas_de_baja"] = [d for d in f["bateas_de_baja"] if d != c["dominio"]]
         elif op == "baja":
             dominio = f["bateas"].pop(c["ba"], None)
@@ -190,8 +208,9 @@ def aplicar_cambios(flota, cambios):
                 t.pop("batea", None)
             if c.get("dni"):
                 t["chofer"] = c["dni"]
-            if c.get("ejes"):  # /conjunto TR35 BA22 5 ejes: total del conjunto con la batea nueva
-                t["ejes"] = c["ejes"]
+    for t in f["tractores"].values():
+        ba = None if t.get("sin_batea") else t.get("batea")
+        t["ejes"] = t["ejes_tractor"] + (ejes_batea(f, ba) if ba else 0)
     return f
 
 
