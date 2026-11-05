@@ -16,5 +16,6 @@
 | `arrancar-pc.ps1` | Corre el bot en la PC escuchando sin pausa |
 | `tests/test_bot.py` | Tests del intérprete, del armado de guías y del flujo completo con dobles |
 | `docs/marca/` | Avatar del bot, foto del grupo y el script que los dibuja |
-| `docs/tutorial/hacer_video.py` | Arma el video tutorial (chat dibujado, voz argentina, ffmpeg) |
+| `docs/tutorial/hacer_videos.py` | Arma los videos tutoriales de choferes y de Marcelo (voz argentina, ffmpeg) |
+| `docs/tutorial/escenario.html` | Dibujo de los videos: el mismo del flyer, filmado con Playwright |
 | `cloudflare/` | Despertador: Worker que cada minuto arranca el bot si hay mensajes en Telegram (y sus tests) |
