@@ -130,18 +130,26 @@ Iniciar en el bot nuevo.
   cualquier guía ya emitida. Para probarlo sin Telegram: Actions → bot → Run workflow → campo `pdf` con
   el ID de la guía (corre `python -m bot --pdf <ID>` y te lo manda a vos).
 
-## Video tutorial
+## Videos tutoriales
 
-Video vertical de ~70 s para mandar a choferes y canteras (botón Menú, `/alta`, pedir la guía, PDF y
-`/mejora`), con voz argentina y datos inventados. Se regenera cuando cambia el bot:
+Dos videos verticales con el mismo dibujo que el flyer «Guía Fácil Hormiserv» y voz en off argentina
+(datos inventados):
+
+- `tutorial-choferes.mp4`: pedir la guía en 5 pasos y `/mejora`. Para el grupo de choferes.
+- `tutorial-marcelo.mp4`: el menú y los comandos de admin (`/chofer`, `/tractor`, `/batea`, `/conjunto`,
+  `/baja`, `/flota`, mejoras, `/pdf`, `/estado`, `/pausa`, `/prueba`).
+
+Se regeneran cuando cambia el bot (el guion está en `CHOFERES` y `MARCELO`):
 
 ```
-pip install pillow edge-tts
-python docs/tutorial/hacer_video.py ../tutorial/tutorial-guias-hormiserv.mp4
+pip install playwright edge-tts
+python -m playwright install chromium
+python docs/tutorial/hacer_videos.py ../tutorial            # los dos
+python docs/tutorial/hacer_videos.py ../tutorial choferes   # uno solo
 ```
 
-Necesita `ffmpeg` e internet (la voz `es-AR-TomasNeural` es de edge-tts). El guion está en `escenas()`.
-El MP4 no se sube al repo.
+`docs/tutorial/escenario.html` es el dibujo (copia del flyer); el script lo filma cuadro por cuadro.
+Necesita `ffmpeg` e internet (letras de Google Fonts y la voz `es-AR-TomasNeural`). Los MP4 no se suben al repo.
 
 ## Datos
 

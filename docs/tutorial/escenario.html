@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Escenario del video tutorial</title>
+<!-- Mismo dibujo que el flyer "Guía Fácil Hormiserv" (https://claude.ai/artifact/VckrBU6XaXQkx7vcgvxCPv):
+     colores, letras, camión y celular con Telegram. hacer_videos.py lo abre en 540x960 (x2 = 1080x1920),
+     le pasa el guion con cargar(guion) y saca un cuadro por cada pintar(t). -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Andika:wght@400;700&display=swap">
+<style>
+:root {
+  --ciruela: #44264d; --ciruela-suave: #6d4a78; --amarillo: #eed500; --amarillo-claro: #fff6b8;
+  --cielo: #dff1fb; --papel: #fffdf2; --telegram: #2aa3df; --burbuja-yo: #e3f8c8;
+  --verde: #2f9e5b; --rojo: #d6453d;
+  --display: "Baloo 2", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
+  --texto: "Andika", "Verdana", "Segoe UI", sans-serif;
+  --r: 22px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 540px; height: 960px; overflow: hidden; }
+body { background: var(--cielo); color: var(--ciruela); font-family: var(--texto); font-size: 18px; line-height: 1.45; }
+#escena { position: absolute; inset: 0; padding: 30px 24px; display: flex; flex-direction: column; gap: 14px; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.05; text-wrap: balance; margin: 0; }
+h1 { font-size: 58px; font-weight: 800; }
+h2 { font-size: 40px; font-weight: 800; }
+h3 { font-size: 25px; font-weight: 800; }
+p { margin: 0; }
+.etiqueta { font-family: var(--display); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; font-size: 16px; color: var(--ciruela-suave); }
+.chip { display: inline-flex; align-items: center; gap: 8px; background: var(--ciruela); color: var(--amarillo); font-family: var(--display); font-weight: 800; border-radius: 999px; padding: 4px 18px; font-size: 19px; width: fit-content; }
+
+/* portada y cierre */
+.amarillo { background: var(--amarillo); }
+.ciruela { background: var(--ciruela); color: var(--papel); }
+.ciruela h1 { color: var(--amarillo); }
+.portada { justify-content: center; gap: 22px !important; }
+.portada .sub { font-size: 23px; }
+.ruta { position: relative; height: 210px; margin-top: 16px; }
+.ruta .asfalto { position: absolute; left: -40px; right: -40px; bottom: 0; height: 40px; background: var(--ciruela); }
+.ciruela .ruta .asfalto { background: #2b1830; }
+.ruta .asfalto::after { content: ""; position: absolute; left: 0; right: 0; top: 18px; height: 5px;
+  background: repeating-linear-gradient(90deg, var(--amarillo) 0 34px, transparent 34px 70px); animation: rayas 1s linear infinite; }
+@keyframes rayas { to { background-position: -70px 0; } }
+.camion { position: absolute; bottom: 26px; width: 420px; left: 50%; transform: translateX(-50%); animation: rebote .5s ease-in-out infinite alternate; }
+@keyframes rebote { to { transform: translate(-50%, -3px); } }
+.rueda { transform-box: fill-box; transform-origin: center; animation: girar .7s linear infinite; }
+@keyframes girar { to { transform: rotate(-360deg); } }
+.humo { animation: humo 1.6s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.humo.b { animation-delay: .8s; }
+@keyframes humo { from { opacity: .8; transform: translate(0,0) scale(.5); } to { opacity: 0; transform: translate(-30px,-26px) scale(1.4); } }
+
+/* fórmula */
+.papel { background: var(--papel); }
+.formula { justify-content: center; gap: 22px !important; }
+.bloques { display: grid; gap: 16px; margin-top: 10px; }
+.bloque { border-radius: 18px; padding: 14px 22px 12px; font-family: var(--display); font-weight: 800; font-size: 46px; line-height: 1; display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  box-shadow: 0 6px 0 rgba(68,38,77,.25); animation: entra .45s ease-out both; }
+.bloque small { font-family: var(--texto); font-weight: 700; font-size: 18px; letter-spacing: .02em; }
+@keyframes entra { from { opacity: 0; transform: translateY(18px) scale(.9); } }
+.b1 { background: var(--ciruela); color: var(--amarillo); }
+.b2 { background: var(--telegram); color: #fff; }
+.b3 { background: var(--amarillo); color: var(--ciruela); }
+.b4 { background: var(--verde); color: #fff; }
+.ejemplo { margin-top: 18px; display: grid; gap: 10px; font-size: 22px; animation: entra .45s ease-out both; }
+.ejemplo code { font-family: var(--display); font-weight: 800; font-size: 31px; background: var(--burbuja-yo); border: 3px solid var(--ciruela); border-radius: 14px 14px 4px 14px; padding: 6px 16px; width: fit-content; }
+
+/* paso + celular */
+.paso { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 14px; align-items: center; background: var(--papel); border: 3px solid var(--ciruela); box-shadow: 0 6px 0 var(--amarillo); border-radius: var(--r); padding: 12px 14px; }
+.paso .num { width: 76px; height: 76px; border-radius: 50%; background: var(--amarillo); display: grid; place-items: center; position: relative; }
+.paso .num b { position: absolute; top: -6px; left: -6px; background: var(--ciruela); color: var(--amarillo); font-family: var(--display); font-size: 19px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; }
+.paso .num svg { width: 50px; height: 50px; }
+.paso p { font-size: 18px; line-height: 1.35; }
+.paso h3 { margin-bottom: 3px; }
+.celu { flex: 1; min-height: 0; background: var(--ciruela); border-radius: 40px; padding: 14px; box-shadow: 0 14px 0 rgba(68,38,77,.18); width: 450px; margin: 4px auto 14px; display: flex; }
+.pantalla { flex: 1; background: #e9eef2; border-radius: 28px; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; position: relative; }
+.barra { background: var(--telegram); color: #fff; display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-weight: 700; font-size: 19px; }
+.barra .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--amarillo); display: grid; place-items: center; }
+.barra small { display: block; font-weight: 400; font-size: 14px; opacity: .9; }
+.chat { overflow: hidden; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+.chat::before { content: ""; flex: 1; }
+.msj { white-space: pre-line; max-width: 88%; padding: 9px 13px; border-radius: 16px; font-size: 17px; line-height: 1.35; animation: aparecer .35s ease-out both; overflow-wrap: anywhere; }
+.msj.bot { background: #fff; align-self: flex-start; border-bottom-left-radius: 4px; color: #1f2a33; }
+.msj.yo { background: var(--burbuja-yo); align-self: flex-end; border-bottom-right-radius: 4px; color: #1f2a33; font-weight: 700; }
+.msj .botones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; white-space: normal; }
+.msj .botones span { flex: 1 1 auto; text-align: center; background: #eef6fc; color: var(--telegram); border-radius: 10px; padding: 6px 6px; font-weight: 700; position: relative; }
+.msj .botones span.toca::after { content: ""; position: absolute; inset: -4px; border: 3px solid var(--verde); border-radius: 12px; animation: pulso 1s ease-out infinite; }
+@keyframes pulso { from { opacity: 1; transform: scale(.9); } to { opacity: 0; transform: scale(1.15); } }
+.msj .link { color: var(--telegram); text-decoration: underline; }
+.archivo { display: flex; gap: 8px; align-items: center; margin-top: 6px; background: #f3f6f8; border-radius: 10px; padding: 6px 8px; white-space: normal; }
+.escribiendo { align-self: flex-start; background: #fff; border-radius: 16px; padding: 10px 14px; display: flex; gap: 4px; }
+.escribiendo i { width: 8px; height: 8px; border-radius: 50%; background: #9aa7b1; animation: punto 1s infinite; }
+.escribiendo i:nth-child(2) { animation-delay: .15s; } .escribiendo i:nth-child(3) { animation-delay: .3s; }
+@keyframes punto { 50% { transform: translateY(-4px); opacity: .5; } }
+@keyframes aparecer { from { opacity: 0; transform: translateY(10px) scale(.96); } }
+.entrada { background: #fff; padding: 9px 12px; color: #8a96a0; font-size: 16px; border-top: 1px solid #dfe5ea; display: flex; align-items: center; gap: 10px; }
+.menu-btn { background: var(--telegram); color: #fff; font-weight: 700; border-radius: 999px; padding: 3px 13px; position: relative; }
+.menu-btn.toca { background: var(--amarillo); color: var(--ciruela); }
+.menu-btn.toca::after { content: ""; position: absolute; inset: -5px; border: 3px solid var(--verde); border-radius: 999px; animation: pulso 1s ease-out infinite; }
+.menu { position: absolute; left: 10px; right: 10px; bottom: 54px; background: #fff; border-radius: 16px; box-shadow: 0 6px 20px rgba(0,0,0,.18); padding: 6px 4px; animation: aparecer .35s ease-out both; }
+.menu div { display: grid; grid-template-columns: 128px 1fr; gap: 8px; padding: 6px 10px; font-size: 15.5px; color: #1f2a33; line-height: 1.25; }
+.menu b { color: var(--telegram); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="dib-camion">
+      <circle class="humo" cx="232" cy="12" r="9" fill="#c9c2cc"/>
+      <circle class="humo b" cx="232" cy="12" r="9" fill="#c9c2cc"/>
+      <rect x="228" y="14" width="7" height="22" rx="3" fill="#44264d"/>
+      <circle cx="60" cy="40" r="16" fill="#9a8a7b"/><circle cx="92" cy="34" r="20" fill="#b3a393"/>
+      <circle cx="128" cy="38" r="17" fill="#8d7d6e"/><circle cx="160" cy="40" r="15" fill="#a89786"/>
+      <circle cx="110" cy="22" r="12" fill="#9a8a7b"/>
+      <polygon points="24,44 206,44 194,100 36,100" fill="#eed500" stroke="#44264d" stroke-width="5" stroke-linejoin="round"/>
+      <text x="115" y="84" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="26" fill="#44264d">BA</text>
+      <rect x="20" y="100" width="280" height="10" rx="4" fill="#44264d"/>
+      <path d="M220 40 h52 q22 0 26 24 l4 36 h-82 z" fill="#44264d"/>
+      <rect x="252" y="48" width="34" height="28" rx="6" fill="#dff1fb"/>
+      <text x="236" y="92" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="20" fill="#eed500">TR</text>
+      <circle cx="298" cy="94" r="5" fill="#eed500"/>
+      <g class="rueda"><circle cx="62" cy="118" r="15" fill="#2b1830"/><circle cx="62" cy="118" r="6" fill="#eed500"/><rect x="60" y="105" width="4" height="8" fill="#eed500"/></g>
+      <g class="rueda"><circle cx="100" cy="118" r="15" fill="#2b1830"/><circle cx="100" cy="118" r="6" fill="#eed500"/><rect x="98" y="105" width="4" height="8" fill="#eed500"/></g>
+      <g class="rueda"><circle cx="170" cy="118" r="15" fill="#2b1830"/><circle cx="170" cy="118" r="6" fill="#eed500"/><rect x="168" y="105" width="4" height="8" fill="#eed500"/></g>
+      <g class="rueda"><circle cx="238" cy="118" r="15" fill="#2b1830"/><circle cx="238" cy="118" r="6" fill="#eed500"/><rect x="236" y="105" width="4" height="8" fill="#eed500"/></g>
+      <g class="rueda"><circle cx="280" cy="118" r="15" fill="#2b1830"/><circle cx="280" cy="118" r="6" fill="#eed500"/><rect x="278" y="105" width="4" height="8" fill="#eed500"/></g>
+    </g>
+  </defs>
+</svg>
+<div id="escena"></div>
+<script>
+// Íconos de los pasos: los cinco del flyer y algunos más para las novedades y el video de Marcelo.
+var ICONOS = {
+  celu: '<svg viewBox="0 0 50 50"><rect x="13" y="3" width="24" height="44" rx="5" fill="#44264d"/><rect x="16" y="8" width="18" height="30" rx="2" fill="#2aa3df"/><circle cx="25" cy="42" r="2" fill="#eed500"/></svg>',
+  carnet: '<svg viewBox="0 0 50 50"><rect x="6" y="10" width="38" height="28" rx="5" fill="#fff" stroke="#44264d" stroke-width="3"/><circle cx="17" cy="22" r="5" fill="#44264d"/><rect x="25" y="18" width="14" height="3" rx="1.5" fill="#44264d"/><rect x="25" y="25" width="10" height="3" rx="1.5" fill="#44264d"/><rect x="11" y="30" width="12" height="3" rx="1.5" fill="#44264d"/></svg>',
+  globo: '<svg viewBox="0 0 50 50"><path d="M6 10 h38 a4 4 0 0 1 4 4 v18 a4 4 0 0 1 -4 4 h-22 l-10 8 v-8 h-6 a4 4 0 0 1 -4 -4 v-18 a4 4 0 0 1 4 -4z" fill="#e3f8c8" stroke="#44264d" stroke-width="3"/><rect x="11" y="18" width="28" height="3" rx="1.5" fill="#44264d"/><rect x="11" y="25" width="18" height="3" rx="1.5" fill="#44264d"/></svg>',
+  ok: '<svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="20" fill="#2f9e5b"/><path d="M15 26 l7 7 l14 -15" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  guia: '<svg viewBox="0 0 50 50"><path d="M12 4 h18 l10 10 v32 h-28z" fill="#fff" stroke="#44264d" stroke-width="3" stroke-linejoin="round"/><path d="M30 4 v10 h10" fill="none" stroke="#44264d" stroke-width="3"/><rect x="17" y="22" width="16" height="3" rx="1.5" fill="#44264d"/><rect x="17" y="29" width="12" height="3" rx="1.5" fill="#44264d"/><circle cx="35" cy="38" r="8" fill="#2f9e5b"/><path d="M31 38 l3 3 l5 -6" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>',
+  idea: '<svg viewBox="0 0 50 50"><path d="M25 5 a14 14 0 0 1 8 25 v5 h-16 v-5 a14 14 0 0 1 8 -25z" fill="#fff6b8" stroke="#44264d" stroke-width="3"/><rect x="18" y="38" width="14" height="4" rx="2" fill="#44264d"/><rect x="20" y="44" width="10" height="3" rx="1.5" fill="#44264d"/></svg>',
+  menu: '<svg viewBox="0 0 50 50"><rect x="6" y="8" width="38" height="34" rx="6" fill="#fff" stroke="#44264d" stroke-width="3"/><rect x="13" y="16" width="24" height="3.5" rx="1.7" fill="#2aa3df"/><rect x="13" y="23.5" width="24" height="3.5" rx="1.7" fill="#2aa3df"/><rect x="13" y="31" width="24" height="3.5" rx="1.7" fill="#2aa3df"/></svg>',
+  persona: '<svg viewBox="0 0 50 50"><circle cx="21" cy="17" r="9" fill="#44264d"/><path d="M5 44 a16 14 0 0 1 32 0z" fill="#44264d"/><circle cx="38" cy="32" r="9" fill="#2f9e5b"/><path d="M38 27 v10 M33 32 h10" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>',
+  camion: '<svg viewBox="0 0 310 136"><use href="#dib-camion"/></svg>',
+  lista: '<svg viewBox="0 0 50 50"><rect x="8" y="5" width="34" height="40" rx="5" fill="#fff" stroke="#44264d" stroke-width="3"/><circle cx="15" cy="16" r="2.5" fill="#44264d"/><circle cx="15" cy="25" r="2.5" fill="#44264d"/><circle cx="15" cy="34" r="2.5" fill="#44264d"/><rect x="20" y="14.5" width="16" height="3" rx="1.5" fill="#44264d"/><rect x="20" y="23.5" width="16" height="3" rx="1.5" fill="#44264d"/><rect x="20" y="32.5" width="12" height="3" rx="1.5" fill="#44264d"/></svg>',
+  reloj: '<svg viewBox="0 0 50 50"><circle cx="25" cy="25" r="19" fill="#fff" stroke="#44264d" stroke-width="3"/><path d="M25 13 v12 l8 6" fill="none" stroke="#44264d" stroke-width="3.5" stroke-linecap="round"/></svg>',
+  probeta: '<svg viewBox="0 0 50 50"><path d="M19 5 h12 M21 5 v14 l-11 20 a4 4 0 0 0 4 6 h22 a4 4 0 0 0 4 -6 l-11 -20 v-14" fill="#fff" stroke="#44264d" stroke-width="3" stroke-linejoin="round"/><path d="M14 33 h22 l3 6 a3 3 0 0 1 -3 4 h-22 a3 3 0 0 1 -3 -4z" fill="#2aa3df"/></svg>'
+};
+var ARCHIVO = '<svg width="30" height="30" viewBox="0 0 50 50"><path d="M12 4 h18 l10 10 v32 h-28z" fill="#fff" stroke="#d6453d" stroke-width="3"/><text x="26" y="36" text-anchor="middle" font-size="11" font-weight="700" fill="#d6453d" font-family="sans-serif">PDF</text></svg>';
+
+var GUION = null, actual = -1, inicios = [], pintado = "";
+
+function cargar(g) {
+  GUION = g; inicios = []; var t = 0;
+  g.forEach(function (e) { inicios.push(t); t += e.dur; });
+  return t;
+}
+
+function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+
+function armar(e) {
+  var div = document.getElementById("escena");
+  div.className = e.fondo || "";
+  var camion = '<div class="ruta"><svg class="camion" viewBox="0 0 310 136"><use href="#dib-camion"/></svg><div class="asfalto"></div></div>';
+  if (e.tipo === "portada" || e.tipo === "cierre") {
+    div.classList.add("portada");
+    div.innerHTML = (e.chip ? '<span class="chip">' + esc(e.chip) + '</span>' : "") + '<h1>' + esc(e.titulo) + '</h1>' +
+      (e.texto ? '<p class="sub">' + esc(e.texto) + '</p>' : "") + (e.chip2 ? '<span class="chip">' + esc(e.chip2) + '</span>' : "") + camion;
+  } else if (e.tipo === "formula") {
+    div.classList.add("formula");
+    div.innerHTML = '<span class="etiqueta">' + esc(e.etiqueta) + '</span><h2>' + esc(e.titulo) + '</h2><div class="bloques">' +
+      e.bloques.map(function (b, i) { return '<div class="bloque b' + (i + 1) + '" data-t0="' + b[2] + '">' + esc(b[0]) + '<small>' + esc(b[1]) + '</small></div>'; }).join("") +
+      '</div><div class="ejemplo" data-t0="' + e.ejemplo_t + '"><span>Queda así:</span><code>' + esc(e.ejemplo) + '</code></div>';
+  } else {
+    div.innerHTML = '<span class="etiqueta">' + esc(e.etiqueta) + '</span>' +
+      '<div class="paso"><span class="num">' + (e.numero ? '<b>' + e.numero + '</b>' : '') + ICONOS[e.icono] + '</span>' +
+      '<span><h3>' + esc(e.titulo) + '</h3><p>' + esc(e.texto) + '</p></span></div>' +
+      '<div class="celu"><div class="pantalla"><div class="barra"><span class="avatar"><svg width="27" height="27" viewBox="0 0 310 136"><use href="#dib-camion"/></svg></span>' +
+      '<span>Guías Hormiserv<small>bot</small></span></div><div class="chat" id="chat"></div>' +
+      '<div class="entrada"><span class="menu-btn" id="menuBtn">☰ Menú</span><span>Escribí un mensaje…</span></div><div id="menuSitio"></div></div></div>';
+  }
+  // Lo que todavía no entró se esconde (la animación "entra" lo trae a su tiempo).
+}
+
+function burbuja(m) {
+  var d = document.createElement("div");
+  d.className = "msj " + m.de;
+  d.dataset.t0 = m.t;
+  if (m.guia) {
+    d.innerHTML = '✅ Tu guía: <span class="link">transporteminero.mendoza.gov.ar/guiadownload/…</span>' +
+      '<div class="archivo">' + ARCHIVO + '<span>Guía de transporte</span></div>';
+    return d;
+  }
+  if (m.pdf) {
+    d.innerHTML = '<div class="archivo" style="margin-top:0">' + ARCHIVO + '<span>' + esc(m.pdf) + '</span></div>';
+    return d;
+  }
+  d.textContent = m.txt;
+  if (m.botones) {
+    var b = document.createElement("div"); b.className = "botones";
+    m.botones.forEach(function (t, k) { var s = document.createElement("span"); s.textContent = t; if (k === 0 && m.toca !== false) s.className = "toca"; b.appendChild(s); });
+    d.appendChild(b);
+  }
+  return d;
+}
+
+function pintar(t) {
+  var s = 0;
+  while (s + 1 < GUION.length && t >= inicios[s + 1]) s++;
+  var e = GUION[s], tl = t - inicios[s];
+  if (s !== actual) { armar(e); actual = s; pintado = ""; }
+  if (e.tipo === "paso") {
+    var vis = (e.charla || []).filter(function (m) { return tl >= m.t; });
+    var escribe = (e.charla || []).some(function (m) { return m.de === "bot" && tl >= m.t - 0.9 && tl < m.t; });
+    var menu = e.menu && tl >= e.menu.t;
+    var firma = vis.length + "|" + escribe + "|" + menu;
+    if (firma !== pintado) {
+      pintado = firma;
+      var chat = document.getElementById("chat");
+      chat.innerHTML = "";
+      vis.forEach(function (m) { chat.appendChild(burbuja(m)); });
+      if (escribe) { var x = document.createElement("div"); x.className = "escribiendo"; x.innerHTML = "<i></i><i></i><i></i>"; chat.appendChild(x); }
+      var btn = document.getElementById("menuBtn");
+      btn.classList.toggle("toca", !!(e.menu && tl >= e.menu.t - 1.2));
+      document.getElementById("menuSitio").innerHTML = menu ? '<div class="menu" data-t0="' + e.menu.t + '">' +
+        e.menu.items.map(function (i) { return '<div><b>' + esc(i[0]) + '</b><span>' + esc(i[1]) + '</span></div>'; }).join("") + '</div>' : "";
+    }
+  }
+  document.querySelectorAll("[data-t0]").forEach(function (el) { el.style.visibility = tl >= +el.dataset.t0 ? "" : "hidden"; });
+  document.getAnimations().forEach(function (a) {
+    a.pause();
+    var el = a.effect && a.effect.target, dueño = el && el.closest && el.closest("[data-t0]");
+    // Las que aparecen ("aparecer", "entra") corren desde su momento; las que se repiten, con el reloj del video.
+    var nombre = a.animationName || "";
+    if (dueño && (nombre === "aparecer" || nombre === "entra")) a.currentTime = Math.max(0, (tl - +dueño.dataset.t0) * 1000);
+    else a.currentTime = t * 1000;
+  });
+}
+</script>
+</body>
+</html>
