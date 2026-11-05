@@ -549,6 +549,7 @@ class TestFlujo(unittest.TestCase):
         url = "https://transporteminero.mendoza.gov.ar/guiadownload/nuevo123"
         self.assertEqual(self.tg.documentos, [(CHOFER, url)])
         self.assertIn((CHOFER, 900, ADMIN, None), self.tg.copiados)
+        self.assertTrue(self.estado.d["pedidos"][f"{CHOFER}:70"]["pdf_admin"])
         self.assertIn("Guía emitida", self.tg.a(ADMIN)[-1]["texto"])
 
     def test_caso_real_29_10_conjunto_de_otro_chofer(self):
@@ -760,6 +761,40 @@ class TestPDF(unittest.TestCase):
         self.assertIn("No pude mandar el PDF de la guía nuevo123", aviso)
         self.assertIn("HTTP 404 al bajarlo", aviso)
         self.assertIn("guiadownload/nuevo123", aviso)
+
+
+class TestPDFPendientes(unittest.TestCase):
+    setUp, tearDown = TestPDF.setUp, TestPDF.tearDown
+
+    def test_pdf_solo_reenvia_los_de_hoy_que_le_faltan_a_marcelo(self):
+        from bot.flujo import hoy_art
+        hoy = hoy_art() + "T10:00:00-03:00"
+        ped = self.estado.d["pedidos"]
+        ped["a"] = {"estado": "emitida", "guia_id": "a" * 24, "creado": hoy, "nombre": "UNO"}
+        ped["b"] = {"estado": "emitida", "guia_id": "b" * 24, "creado": hoy, "nombre": "DOS", "pdf_admin": True}
+        ped["c"] = {"estado": "emitida", "guia_id": "c" * 24, "creado": "2026-01-01T10:00:00-03:00", "nombre": "TRES"}
+        ped["d"] = {"estado": "cancelado", "creado": hoy, "nombre": "CUATRO"}
+        self.bot.procesar(msg(ADMIN, "/pdf"))
+        url = "https://transporteminero.mendoza.gov.ar/guiadownload/" + "a" * 24
+        self.assertEqual(self.tg.documentos, [(ADMIN, url)])
+        self.assertIn("Te mando 1 PDF", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertTrue(ped["a"]["pdf_admin"])
+        self.bot.procesar(msg(ADMIN, "/pdf"))  # ya no falta ninguno
+        self.assertEqual(len(self.tg.documentos), 1)
+        self.assertIn("Ya tenés el PDF de todas", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_si_falla_el_envio_queda_pendiente(self):
+        from bot.flujo import hoy_art
+        self.estado.d["pedidos"]["a"] = {"estado": "emitida", "guia_id": "a" * 24,
+                                         "creado": hoy_art() + "T10:00:00-03:00", "nombre": "UNO"}
+        self.tg.falla_pdf = True
+        self.bot.procesar(msg(ADMIN, "/pdf"))
+        self.assertFalse(self.estado.d["pedidos"]["a"].get("pdf_admin"))
+
+    def test_conjunto_con_ejes_los_cambia(self):
+        self.bot.procesar(msg(ADMIN, "/conjunto TR18 BA14 5 ejes 90000006 Godoy Cruz"))
+        self.assertEqual(self.bot.flota["tractores"]["TR18"]["ejes"], 5)
+        self.assertIn("5 ejes", self.tg.a(ADMIN)[-1]["texto"])
 
 
 class RespuestaFalsa:

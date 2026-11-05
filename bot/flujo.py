@@ -24,7 +24,7 @@ AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, 
                "/tractor TR40 AB123CD 6 (y si querés, la batea y el chofer: /tractor TR40 AB123CD 6 BA23 Torres)\n"
                "Pedidos de cambios al bot: /mejora y el texto (lo puede mandar cualquiera dado de alta; "
                "te llega a vos y queda anotado en GitHub).\n"
-               "PDF de una guía ya emitida: /pdf <ID o link de la guía>\n"
+               "PDF: /pdf solo te reenvía los de hoy que no te llegaron; /pdf <ID o link> uno en particular\n"
                "Para probar vos mismo: /alta <DNI de la lista> (hacés de chofer) y "
                "/alta <CUIT> <razón social> (hacés de cantera, ej. Frettes).\n"
                "En un grupo: agregame y mandá /grupo ahí.")
@@ -43,7 +43,7 @@ MENU_ADMIN = MENU_TODOS + [("estado", "Modo, guías de hoy y pedidos pendientes"
                            ("pausa", "Pausar la emisión automática"),
                            ("seguir", "Reanudar la emisión automática"),
                            ("prueba", "Probar el sistema (con un pedido: guía REAL)"),
-                           ("pdf", "Reenviar el PDF de una guía: /pdf ID o link")]
+                           ("pdf", "Los PDF de hoy que te faltan (o /pdf ID o link)")]
 PALABRAS_DE_ALTA = {"CON", "SIN", "BATEA", "CHOFER", "EJES", "EJE", "DNI", "DE", "Y", "VA", "LO", "MANEJA"}
 
 
@@ -237,13 +237,29 @@ class Bot:
             lineas += [f"• {p['nombre']}: {p['texto']!r} ({p['estado']})" for p in abiertos]
             return self.tg.enviar(chat, "\n".join(lineas))
         if cmd == "/pdf":
+            if not arg.strip():
+                return self._pdf_pendientes(chat)
             gid = arg.strip().rstrip("/").rsplit("/", 1)[-1]
             if not re.fullmatch(r"[0-9a-f]{24}", gid):
-                return self.tg.enviar(chat, "Decime el ID o el link de la guía, ej: /pdf 6aec62107f667a4237089b9f")
+                return self.tg.enviar(chat, "Decime el ID o el link de la guía, ej: /pdf 6aec62107f667a4237089b9f "
+                                      "(o /pdf solo: te mando los de hoy que te faltan)")
             return self.mandar_pdf(chat, gid, f"Guía {gid}")
         if cmd == "/prueba":
             return self._prueba_real(uid, chat, arg, m) if arg.strip() else self._prueba(chat)
         return self.tg.enviar(chat, AYUDA_ADMIN)
+
+    def _pdf_pendientes(self, chat):
+        """/pdf solo: reenvía a Marcelo los PDF de las guías de hoy que no le llegaron (sin copiar IDs)."""
+        faltan = [p for p in sorted(self.estado.d["pedidos"].values(), key=lambda p: p["creado"])
+                  if p["estado"] == "emitida" and p.get("guia_id") and p["creado"][:10] == hoy_art()
+                  and not p.get("pdf_admin")]
+        if not faltan:
+            return self.tg.enviar(chat, "Ya tenés el PDF de todas las guías de hoy. Para otra: /pdf <ID o link>")
+        self.tg.enviar(chat, f"Te mando {len(faltan)} PDF de hoy que te faltaban.")
+        for p in faltan:
+            if self.mandar_pdf(chat, p["guia_id"], f"Guía {p['guia_id']} – {p['nombre']} ({p['creado'][11:16]})"):
+                p["pdf_admin"] = True
+        self.estado.guardar()
 
     # ---------- propios: mantener la flota al día desde Telegram ----------
 
@@ -269,6 +285,9 @@ class Bot:
                 return self.tg.enviar(chat, f"No conozco la batea {ba or '?'}. Cargala antes con /batea BA23 AB123CD")
             dni, _ = chofer_mencionado(sin_internos, f)
             cambio = {"op": "conjunto", "tr": tr, "ba": None if sin else ba}
+            ejes = re.search(r"\b([2-9])\s*EJES?\b", t)  # los ejes del conjunto entero (tractor + batea)
+            if ejes:
+                cambio["ejes"] = int(ejes.group(1))
             if dni:
                 cambio["dni"] = dni
         elif cmd == "/batea":
@@ -877,6 +896,7 @@ class Bot:
         # Siempre va el resumen con el link, para controlar lo que salió (sobre todo si no se preguntó antes)
         self.tg.enviar(p["chat"], f"✅ Guía emitida\n{texto}\n{link}", p["msg"])
         doc = self.mandar_pdf(p["chat"], guia_id, f"Guía {guia_id} – {p['nombre']}", p["msg"])
+        p["pdf_admin"] = bool(doc) and p["chat"] == self.admin  # si a Marcelo no le llega, /pdf solo lo reenvía
         if p["chat"] != self.admin:
             self.tg.enviar(self.admin, f"✅ Guía emitida\n{texto}\n{link}")
             # La copia de Marcelo también lleva el PDF: se copia el que recibió el chofer (sin volver a bajarlo).
@@ -884,8 +904,10 @@ class Bot:
             if doc:
                 try:
                     self.tg.copiar(p["chat"], doc["message_id"], self.admin)
+                    p["pdf_admin"] = True
                 except (RuntimeError, OSError, KeyError):
-                    self.mandar_pdf(self.admin, guia_id, f"Guía {guia_id} – {p['nombre']}")
+                    p["pdf_admin"] = bool(self.mandar_pdf(self.admin, guia_id, f"Guía {guia_id} – {p['nombre']}"))
+        self.estado.guardar()
 
     # ---------- ensayo: una guía de prueba diferida que se edita en cada prueba ----------
 

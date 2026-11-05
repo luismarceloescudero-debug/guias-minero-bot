@@ -190,6 +190,8 @@ def aplicar_cambios(flota, cambios):
                 t.pop("batea", None)
             if c.get("dni"):
                 t["chofer"] = c["dni"]
+            if c.get("ejes"):  # /conjunto TR35 BA22 5 ejes: total del conjunto con la batea nueva
+                t["ejes"] = c["ejes"]
     return f
 
 
