@@ -19,9 +19,9 @@ AYUDA_ALTA = ("Para darte de alta:\n"
               "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.")
 AYUDA_MEJORA = "¿Querés que el bot haga algo distinto? Mandá /mejora y contalo, ej: /mejora que me avise cuando sale la guía"
 AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, ej. /prueba guía a Tunuyán TR32 Martinez, emite una guía REAL al instante)\n"
-               "Propios: /flota · /chofer 33765886 SANTIAGO MUÑOZ · /conjunto TR18 BA14 Torres · "
+               "Propios: /flota · /chofer 33765886 SANTIAGO MUÑOZ · /conjunto TR18 Torres (chofer del tractor) · "
                "/batea BA23 AB123CD · /baja BA14 · "
-               "/tractor TR40 AB123CD 6 (y si querés, la batea y el chofer: /tractor TR40 AB123CD 6 BA23 Torres)\n"
+               "/tractor TR40 AB123CD 3 (ejes del tractor; y si querés, el chofer: /tractor TR40 AB123CD 3 Torres)\n"
                "Pedidos de cambios al bot: /mejora y el texto (lo puede mandar cualquiera dado de alta; "
                "te llega a vos y queda anotado en GitHub).\n"
                "PDF: /pdf solo te reenvía los de hoy que no te llegaron; /pdf <ID o link> uno en particular\n"
@@ -36,9 +36,9 @@ MENU_TODOS = [("start", "Cómo usar el bot"),
 MENU_ADMIN = MENU_TODOS + [("estado", "Modo, guías de hoy y pedidos pendientes"),
                            ("flota", "Ver tractores, bateas y choferes"),
                            ("chofer", "Agregar o corregir chofer: /chofer DNI NOMBRE APELLIDO"),
-                           ("tractor", "Agregar tractor: /tractor TR40 AB123CD 6 BA23 Torres"),
+                           ("tractor", "Agregar tractor: /tractor TR40 AB123CD 3 Torres"),
                            ("batea", "Agregar batea: /batea BA23 AB123CD"),
-                           ("conjunto", "Cambiar conjunto: /conjunto TR18 BA14 Torres"),
+                           ("conjunto", "Chofer de un tractor: /conjunto TR18 Torres"),
                            ("baja", "Dar de baja una batea: /baja BA14"),
                            ("pausa", "Pausar la emisión automática"),
                            ("seguir", "Reanudar la emisión automática"),
@@ -153,7 +153,9 @@ class Bot:
         extra = interpretar(texto, self._flota_con_canteras()) or Pedido(chofer_dni=chofer_mencionado(texto, self.flota)[0])
         if abierto and abierto["estado"] in EN_CHARLA and not extra.pide_guia:  # "guía ..." es un pedido nuevo
             if extra.tractor:
-                abierto["tractor"], abierto["batea"] = extra.tractor, extra.batea
+                abierto["tractor"], abierto["batea"] = extra.tractor, extra.batea or abierto.get("batea")
+            elif extra.batea:
+                abierto["batea"] = extra.batea
             if extra.destino:
                 abierto["destino"] = extra.destino
             if extra.origen:
@@ -161,7 +163,7 @@ class Bot:
             if extra.chofer_dni:
                 abierto["dni"] = extra.chofer_dni
                 abierto["nombre"] = chofer_por_dni(self.flota, extra.chofer_dni)["nombre"]
-            if extra.tractor or extra.destino or extra.origen or extra.chofer_dni:
+            if extra.tractor or extra.batea or extra.destino or extra.origen or extra.chofer_dni:
                 # Si la respuesta trae todo (chofer, conjunto y el destino ya está), es como un pedido completo
                 abierto["confirmado"] = bool(extra.chofer_dni and extra.conjunto_explicito and abierto["destino"]
                                              and not extra.avisos)
@@ -278,25 +280,12 @@ class Bot:
         patente = next((w for w in re.findall(r"[A-Z0-9]+", sin_internos) if RE_PATENTE.match(w)), None)
         if cmd == "/conjunto":
             if tr not in f["tractores"]:
-                return self.tg.enviar(chat, "Decime el tractor y la batea, ej: /conjunto TR18 BA14 Torres "
-                                      "(o /conjunto VL11 sin batea)")
-            sin = "SIN BATEA" in t
-            if not sin and ba not in f["bateas"]:
-                return self.tg.enviar(chat, f"No conozco la batea {ba or '?'}. Cargala antes con /batea BA23 AB123CD")
+                return self.tg.enviar(chat, "Decime el tractor y su chofer, ej: /conjunto TR18 Torres")
             dni, _ = chofer_mencionado(sin_internos, f)
-            cambio = {"op": "conjunto", "tr": tr, "ba": None if sin else ba}
-            if dni:
-                cambio["dni"] = dni
-            # Los ejes se suman solos (tractor + batea). Si escribió "5 ejes", se controla que dé eso.
-            ejes = re.search(r"\b([2-9])\s*EJES?\b", t)
-            if ejes:
-                prueba = aplicar_cambios(self.flota_base, self.estado.d["flota_cambios"] + [cambio])
-                total, et = prueba["tractores"][tr]["ejes"], prueba["tractores"][tr]["ejes_tractor"]
-                if total != int(ejes.group(1)):
-                    detalle = f"{tr} tiene {et} ejes" + (f" y {ba} tiene {ejes_batea(prueba, ba)}" if ba and not sin else "")
-                    return self.tg.enviar(chat, f"⚠️ No guardé nada: {detalle}, eso da {total} ejes, no {ejes.group(1)}.\n"
-                                          f"Si la batea tiene otros ejes: /batea {ba or 'BA..'} <patente> 2 ejes. "
-                                          f"Si es el tractor: /tractor {tr} <patente> 3")
+            if not dni:
+                return self.tg.enviar(chat, f"Decime el chofer del {tr}, ej: /conjunto {tr} Torres. Las bateas ya no "
+                                      "quedan fijas con un tractor: el chofer la dice en cada pedido.")
+            cambio = {"op": "conjunto", "tr": tr, "dni": dni}
         elif cmd == "/batea":
             if not ba or not patente:
                 return self.tg.enviar(chat, "Decime el interno y la patente, ej: /batea BA23 AB123CD "
@@ -321,13 +310,13 @@ class Bot:
             sin_patentes = re.sub(r"[A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{3}", " ", sin_internos)
             ejes = re.search(r"\b([2-9])\b", sin_patentes)
             if not tr or not patente or not ejes:
-                return self.tg.enviar(chat, "Decime interno, patente y ejes, ej: /tractor TR40 AB123CD 6 "
-                                      "(y si querés, la batea y el chofer: /tractor TR40 AB123CD 6 BA23 Torres)")
+                return self.tg.enviar(chat, "Decime interno, patente y ejes del tractor (2 o 3), ej: /tractor TR40 AB123CD 3 "
+                                      "(y si querés, el chofer: /tractor TR40 AB123CD 3 Torres)")
             cambio = {"op": "tractor", "tr": tr, "dominio": patente, "ejes": int(ejes.group(1))}
             if ba:
                 if ba not in f["bateas"]:
                     return self.tg.enviar(chat, f"No conozco la batea {ba}. Cargala antes con /batea {ba} AB123CD")
-                cambio["ba"] = ba
+                cambio["ba"] = ba  # solo para calcular los ejes del tractor si dio el total; no queda fija
             dni, ambiguo = chofer_mencionado(sin_patentes, f)
             resto = [w for w in re.findall(r"[A-ZÁÉÍÓÚÑ]+|\d{7,8}", re.sub(r"\b[2-9]\b", " ", sin_patentes))
                      if w not in PALABRAS_DE_ALTA]
@@ -357,25 +346,24 @@ class Bot:
             return f"✅ Batea {c['ba']} ({c['dominio']}) cargada, {ejes_batea(self.flota, c['ba'])} ejes." + mis_camiones
         if cmd == "/baja":
             return f"✅ Batea {c['ba']} dada de baja (y sacada de su conjunto). Todo: /flota"
-        que = ("Tractor agregado" if nuevo else "Tractor actualizado") if cmd == "/tractor" else "Conjunto"
+        que = ("Tractor agregado" if nuevo else "Tractor actualizado") if cmd == "/tractor" else "Chofer del tractor"
         return f"✅ {que}: {self._linea_tractor(c['tr'])}" + mis_camiones
 
     def _linea_tractor(self, k):
         f = self.flota
         t = f["tractores"][k]
-        ba = t.get("batea")
-        batea = f"{ba} ({f['bateas'].get(ba, '?')})" if ba else "sin batea"
         chofer = chofer_por_dni(f, t.get("chofer")) if t.get("chofer") else None
-        ejes = f"{t['ejes']} ejes ({t['ejes_tractor']} + {t['ejes'] - t['ejes_tractor']})" if ba else f"{t['ejes']} ejes"
-        return (f"{k} ({t['dominio']}) + {batea} · {ejes} · "
+        ejes = (f"{t['ejes_tractor']} ejes, sin batea" if t.get("sin_batea") else
+                f"{t['ejes_tractor']} ejes (+3 de la batea = {t['ejes_tractor'] + 3})")
+        return (f"{k} ({t['dominio']}) · {ejes} · "
                 f"{chofer['nombre'].title() if chofer else 'sin chofer'}")
 
     def _texto_flota(self):
         f = self.flota
         lineas = [f"• {self._linea_tractor(k)}" for k in sorted(f["tractores"])]
-        sueltas = sorted(set(f["bateas"]) - {t.get("batea") for t in f["tractores"].values()})
-        if sueltas:
-            lineas.append("Bateas sin tractor: " + ", ".join(f"{b} ({f['bateas'][b]})" for b in sueltas))
+        lineas.append("Bateas (van con cualquier tractor): " + ", ".join(
+            f"{b} ({f['bateas'][b]}{', ' + str(ejes_batea(f, b)) + ' ejes' if ejes_batea(f, b) != 3 else ''})"
+            for b in sorted(f["bateas"])))
         if f.get("bateas_de_baja"):
             lineas.append("Dadas de baja: " + ", ".join(f["bateas_de_baja"]))
         return "\n".join(lineas)
@@ -416,12 +404,12 @@ class Bot:
         lineas = []
         for k in sorted(self.flota["tractores"]):
             t = self.flota["tractores"][k]
-            ba = self.flota["bateas"].get(t.get("batea") or "")
             con_tractor = [c for c in camiones if t["dominio"] in patentes(c)]
-            if ba and any(ba in patentes(c) for c in con_tractor):
-                estado = f"propio con {ba}"
+            registradas = sorted({b for b, d in self.flota["bateas"].items() if any(d in patentes(c) for c in con_tractor)})
+            if registradas:
+                estado = f"propio solo con {', '.join(registradas)}; con otra batea, terceros"
             elif con_tractor:
-                estado = f"terceros (está registrado sin {ba}; como propio el sistema la rechaza)" if ba else "propio"
+                estado = "propio sin batea" if t.get("sin_batea") else "terceros (registrado sin batea)"
             else:
                 estado = "terceros (no está en Mis Camiones)"
             lineas.append(f"• {k} {t['dominio']}: {estado}")
@@ -661,6 +649,12 @@ class Bot:
     def _lugar(self, clave):
         return self.flota["lugares"][clave]["nombre"]
 
+    def _ultima_batea(self, tractor):
+        """La batea del último pedido emitido con ese tractor (solo de ayuda: no se usa sola)."""
+        hechos = [p for p in self.estado.d["pedidos"].values()
+                  if p.get("tractor") == tractor and p.get("batea") and p["estado"] == "emitida"]
+        return max(hechos, key=lambda p: p["creado"])["batea"] if hechos else None
+
     def _conjunto(self, p):
         tr = self.flota["tractores"].get(p["tractor"] or "")
         if not tr:
@@ -669,7 +663,11 @@ class Bot:
         ba = None if sin_batea else self.flota["bateas"].get(p["batea"] or "")
         if not sin_batea and not ba:
             return None
-        return {"tractor": p["tractor"], "tractor_dominio": tr["dominio"], "ejes": tr["ejes"],
+        et = tr.get("ejes_tractor")
+        if et is None:  # flota sin pasar por aplicar_cambios: "ejes" es el total con su batea de siempre
+            et = tr["ejes"] - (ejes_batea(self.flota, tr["batea"]) if tr.get("batea") and not sin_batea else 0)
+        ejes = et + (0 if sin_batea else ejes_batea(self.flota, p["batea"]))
+        return {"tractor": p["tractor"], "tractor_dominio": tr["dominio"], "ejes": ejes,
                 "batea": None if sin_batea else p["batea"], "batea_dominio": ba, "origen_defecto": tr["origen"]}
 
     def _avanzar(self, p):
@@ -685,14 +683,18 @@ class Bot:
             propios = tractores_de(self.flota, chofer["dni"])
             if len(propios) > 1:  # ej. Torres: TR18 y TR14
                 p["estado"] = "esperando_conjunto"
-                opciones = " o ".join(f"{t} (con {self.flota['tractores'][t].get('batea') or 'sin batea'})"
-                                      for t in propios)
+                opciones = " o ".join(propios)
                 return self.tg.enviar(chat, f"{hola} ¿Con qué tractor va {chofer['nombre'].title()}? {opciones}. "
                                       f"Respondé ej: {propios[0]}", msg)
             if propios:
                 p["tractor"] = propios[0]
-        if p["tractor"] and not p["batea"]:  # la batea sale del conjunto actual del tractor
-            p["batea"] = (self.flota["tractores"].get(p["tractor"]) or {}).get("batea")
+        tr = self.flota["tractores"].get(p["tractor"] or "")
+        if tr and not tr.get("sin_batea") and not p["batea"]:  # sin parejas fijas: la batea se dice en cada pedido
+            p["estado"] = "esperando_conjunto"
+            ultima = self._ultima_batea(p["tractor"])
+            ayuda = f" (la última vez el {p['tractor']} fue con la {ultima})" if ultima else ""
+            return self.tg.enviar(chat, f"{hola} ¿Con qué batea va el {p['tractor']}?{ayuda} Respondé ej: "
+                                  f"{ultima or 'BA15'}", msg)
         c = self._conjunto(p)
         if not c:
             p["estado"] = "esperando_conjunto"

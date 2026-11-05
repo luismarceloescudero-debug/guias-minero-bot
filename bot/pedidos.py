@@ -101,7 +101,7 @@ def interpretar(texto, flota):
     p.chofer_dni, ambiguo = chofer_mencionado(texto, flota)
     if ambiguo:
         p.avisos.append("El nombre del chofer coincide con más de uno de la lista.")
-    es_pedido = p.pide_guia or p.destino or p.tractor or p.cantera
+    es_pedido = p.pide_guia or p.destino or p.tractor or p.batea or p.cantera  # "BA20" solo: respuesta a ¿qué batea?
     return p if es_pedido else None
 
 
@@ -170,16 +170,16 @@ def aplicar_cambios(flota, cambios):
         if "ejes_tractor" not in t:
             con_batea = t.get("batea") and not t.get("sin_batea")
             t["ejes_tractor"] = t["ejes"] - ejes_batea(f, t["batea"]) if con_batea else t["ejes"]
+        # Sin parejas fijas: la batea de la flota base solo sirvió para saber los ejes del tractor.
+        t.pop("batea", None)
     for c in cambios:
         op = c["op"]
         if op == "tractor":
             t = f["tractores"].setdefault(c["tr"], {"origen": "lujan"})
             t["dominio"] = c["dominio"]
-            if c.get("ba"):  # /tractor TR40 AB123CD 6 BA23 Torres: el conjunto y el chofer en el mismo paso
-                t["batea"] = c["ba"]
-            # 2 o 3: los ejes del tractor solo. 4 o más: el total con la batea (se le restan los de la batea).
+            # 2 o 3: los ejes del tractor solo. 4 o más: el total con una batea (se le restan los de la batea).
             n = int(c["ejes"])
-            t["ejes_tractor"] = n if n <= 3 else n - (ejes_batea(f, t["batea"]) if t.get("batea") else EJES_BATEA)
+            t["ejes_tractor"] = n if n <= 3 else n - (ejes_batea(f, c["ba"]) if c.get("ba") else EJES_BATEA)
             if c.get("dni"):
                 t["chofer"] = c["dni"]
         elif op == "batea":
@@ -191,26 +191,17 @@ def aplicar_cambios(flota, cambios):
             dominio = f["bateas"].pop(c["ba"], None)
             if dominio and dominio not in f["bateas_de_baja"]:
                 f["bateas_de_baja"].append(dominio)
-            for t in f["tractores"].values():
-                if t.get("batea") == c["ba"]:
-                    t.pop("batea")
         elif op == "chofer":
             ya = next((x for x in f["choferes"] if x["dni"] == c["dni"]), None)
             if ya:
                 ya["nombre"] = c["nombre"]
             else:
                 f["choferes"].append({"nombre": c["nombre"], "dni": c["dni"]})
-        elif op == "conjunto" and c["tr"] in f["tractores"]:
-            t = f["tractores"][c["tr"]]
-            if c.get("ba"):
-                t["batea"] = c["ba"]
-            elif "ba" in c:
-                t.pop("batea", None)
+        elif op == "conjunto" and c["tr"] in f["tractores"]:  # hoy solo asigna el chofer habitual
             if c.get("dni"):
-                t["chofer"] = c["dni"]
+                f["tractores"][c["tr"]]["chofer"] = c["dni"]
     for t in f["tractores"].values():
-        ba = None if t.get("sin_batea") else t.get("batea")
-        t["ejes"] = t["ejes_tractor"] + (ejes_batea(f, ba) if ba else 0)
+        t["ejes"] = t["ejes_tractor"]  # los del tractor solo; el total se suma con la batea de cada pedido
     return f
 
 

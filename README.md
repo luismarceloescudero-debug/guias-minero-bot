@@ -2,7 +2,7 @@
 
 Bot de Telegram que emite las guías de transporte de minerales de Hormiserv en
 [transporteminero.mendoza.gov.ar](https://transporteminero.mendoza.gov.ar/concesionario).
-Los choferes piden la guía (en privado o en el grupo), el bot confirma el conjunto, la emite copiando
+Los choferes piden la guía (en privado o en el grupo), el bot confirma el tractor y la batea, la emite copiando
 la última guía del tractor (con todos los datos del viaje corregidos) y responde con el link.
 Si el retiro es en una cantera de terceros (Frettes u otra), el bot le pide la guía a esa cantera
 y le reenvía al chofer lo que conteste.
@@ -99,17 +99,19 @@ Iniciar en el bot nuevo.
   llegan los pedidos (con el CUIT de Hormiserv) y lo que respondan sobre cada uno (link, PDF o foto)
   se le pasa al chofer. Los choferes la nombran por su razón social ("guía de Ejemplo a Tunuyán");
   si la llaman distinto, sumá el alias en `datos/flota.json` → `canteras` y recargá `FLOTA_JSON`.
-- **Propios** (vos, por privado): `/flota` muestra los conjuntos; `/chofer 33765886 SANTIAGO MUÑOZ` agrega o
-  corrige un chofer (si un `/alta` falla, el bot te avisa con el DNI que escribió); `/conjunto TR18 BA14 Torres` cambia el
-  conjunto (y el chofer, si lo nombrás; si ponés `5 ejes`, el bot controla que dé eso y si no, no guarda);
-  `/batea BA23 AB123CD` agrega una batea (de 3 ejes; si tiene otros: `/batea BA23 AB123CD 2 ejes`); `/baja BA14` (o la
-  patente) da de baja una batea vendida y la saca de su conjunto; `/tractor TR40 AB123CD 6` agrega un
-  tractor, y `/tractor TR40 AB123CD 6 BA23 Torres` lo agrega **con su batea y su chofer** en el mismo
-  mensaje (la batea tiene que estar cargada y el chofer en la lista: si no, el bot te dice qué falta y
-  no guarda nada). Cada comando contesta **una línea** con lo que quedó (ej. `✅ Tractor agregado: TR40
-  (AB123CD) + BA23 (…) · 6 ejes · Torres`); la flota entera, con `/flota`. Se guardan en el estado del
-  bot, encima de `datos/flota.json`. No tocan Mis Camiones del sistema: un camión que no esté ahí sale
-  como **terceros** (contratado) con las patentes a mano.
+- **Tractores y bateas sueltos** (05/11): la web de minería no deja repetir una batea con otro tractor,
+  así que el bot **no guarda parejas fijas**. La batea se dice en cada pedido (`guía a Godoy Cruz TR32 BA24`);
+  si falta, el bot la pregunta y recuerda la última usada con ese tractor. Cada tractor sí tiene su chofer
+  habitual. Con "propio" el sistema toma la batea registrada con el tractor en Mis Camiones: si la del
+  pedido es otra, la guía sale como **terceros** (contratado) con las patentes a mano.
+- **Propios** (vos, por privado): `/flota` muestra tractores (ejes y chofer) y bateas; `/chofer 33765886 SANTIAGO MUÑOZ`
+  agrega o corrige un chofer (si un `/alta` falla, el bot te avisa con el DNI que escribió); `/conjunto TR18 Torres`
+  cambia el chofer habitual de un tractor; `/batea BA23 AB123CD` agrega una batea (de 3 ejes; si tiene otros:
+  `/batea BA23 AB123CD 2 ejes`); `/baja BA14` (o la patente) da de baja una batea vendida; `/tractor TR40 AB123CD 3`
+  agrega un tractor (3 = sus ejes) y `/tractor TR40 AB123CD 3 Torres` lo agrega con su chofer (si el chofer no
+  está en la lista, no guarda nada). Cada comando contesta **una línea** con lo que quedó (ej. `✅ Tractor
+  agregado: TR40 (AB123CD) · 3 ejes (+3 de la batea = 6) · Torres`). Se guardan en el estado del bot, encima
+  de `datos/flota.json`. No tocan Mis Camiones del sistema.
 - **Pedir cambios al bot** (cualquiera dado de alta: chofer, cantera o vos): `/mejora` y el texto, ej.
   `/mejora que me avise cuando sale la guía`. Te llega a vos por Telegram (quién lo pidió y qué) y queda
   anotado como **issue** en GitHub con la etiqueta `mejora` (título = primeras palabras). Al que lo pidió
@@ -154,8 +156,8 @@ Necesita `ffmpeg` e internet (letras de Google Fonts y la voz `es-AR-TomasNeural
 
 ## Ejes y pesos
 
-El bot **suma los ejes**: ejes del tractor + ejes de su batea. Así, al cambiar de batea con `/conjunto`, el
-total (y con él la tara, el neto y el bruto) se acomoda solo.
+El bot **suma los ejes** en cada guía: ejes del tractor + ejes de la batea del pedido. El total define la
+tara, el neto y el bruto. Pesos correctos para minería (Marcelo 05/11); todas las bateas son D3 (3 ejes juntos).
 
 | Tractores | Ejes del tractor | + batea | Total | Bruto |
 |---|---|---|---|---|
@@ -163,11 +165,11 @@ total (y con él la tara, el neto y el bruto) se acomoda solo.
 | TR21, TR23, TR32, TR34 | 3 | 3 | 6 | 45 t (18 + 27) |
 | VL11 (sin batea) | 2 | — | 2 | 14 t (7 + 7) |
 
-- En `datos/flota.json`, `ejes` de cada tractor es el total con su batea de siempre; el bot le resta los de
-  la batea para saber los del tractor (o usa `ejes_tractor` si está). Las bateas tienen 3 ejes salvo las que
-  figuran en `ejes_bateas` (se cargan con `/batea BA23 AB123CD 2 ejes`).
+- En `datos/flota.json`, `ejes` y `batea` de cada tractor son el total con su batea de antes: el bot resta
+  los de esa batea para saber los del tractor (o usa `ejes_tractor` si está) y después olvida la batea.
+  Las bateas tienen 3 ejes salvo las que figuran en `ejes_bateas` (se cargan con `/batea BA23 AB123CD 2 ejes`).
 - `/tractor TR40 AB123CD 2` (2 o 3) son los ejes del tractor; con 4 o más (`/tractor TR40 AB123CD 6`) es el
-  total con la batea. La respuesta muestra la suma: `6 ejes (3 + 3)`.
+  total con una batea de 3.
 
 ## Datos
 
