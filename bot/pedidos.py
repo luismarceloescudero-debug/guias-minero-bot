@@ -162,6 +162,10 @@ def aplicar_cambios(flota, cambios):
         if op == "tractor":
             t = f["tractores"].setdefault(c["tr"], {"origen": "lujan"})
             t.update(dominio=c["dominio"], ejes=c["ejes"])
+            if c.get("ba"):  # /tractor TR40 AB123CD 6 BA23 Torres: el conjunto y el chofer en el mismo paso
+                t["batea"] = c["ba"]
+            if c.get("dni"):
+                t["chofer"] = c["dni"]
         elif op == "batea":
             f["bateas"][c["ba"]] = c["dominio"]
             f["bateas_de_baja"] = [d for d in f["bateas_de_baja"] if d != c["dominio"]]

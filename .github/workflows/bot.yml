@@ -19,6 +19,7 @@ concurrency:
 
 permissions:
   contents: write
+  issues: write  # /mejora anota cada pedido de cambio como issue
 
 jobs:
   correr:
@@ -51,6 +52,8 @@ jobs:
           MAX_GUIAS_DIA: ${{ vars.MAX_GUIAS_DIA }}
           ENSAYO: ${{ vars.ENSAYO }}
           ENSAYO_DIFERIDO_MIN: ${{ vars.ENSAYO_DIFERIDO_MIN }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: python3 -m bot
 
       - name: Guardar estado

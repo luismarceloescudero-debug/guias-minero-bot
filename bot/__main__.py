@@ -5,7 +5,8 @@
 
 Variables (GitHub Secrets o archivo .env): TELEGRAM_TOKEN, ADMIN_CHAT_ID,
 GUIAS_EMAIL, GUIAS_PASSWORD; opcionales EMITIR (0/1), MAX_GUIAS_DIA, ESTADO_PATH,
-ENSAYO (1 = una guía diferida que se edita en cada prueba), ENSAYO_DIFERIDO_MIN.
+ENSAYO (1 = una guía diferida que se edita en cada prueba), ENSAYO_DIFERIDO_MIN,
+GH_TOKEN y GITHUB_REPOSITORY (para anotar los /mejora como issues).
 """
 import os
 import sys
@@ -13,6 +14,7 @@ import time
 from pathlib import Path
 
 from .flujo import Bot, Estado
+from .github import GitHub
 from .pedidos import cargar_flota
 from .sistema import ErrorSistema, Sistema
 from .telegram import Telegram
@@ -47,10 +49,13 @@ def main(args):
 
     estado = Estado(os.environ.get("ESTADO_PATH") or RAIZ / "estado" / "estado.json")
     tg = Telegram(requerida("TELEGRAM_TOKEN"))
+    gh_token, repo = os.environ.get("GH_TOKEN", "").strip(), os.environ.get("GITHUB_REPOSITORY", "").strip()
+    github = GitHub(gh_token, repo) if gh_token and repo else None  # para /mejora
     bot = Bot(tg, Sistema(requerida("GUIAS_EMAIL"), requerida("GUIAS_PASSWORD")), cargar_flota(), estado,
               requerida("ADMIN_CHAT_ID"), emitir=os.environ.get("EMITIR") == "1",
               max_dia=int(os.environ.get("MAX_GUIAS_DIA") or 15), ensayo=os.environ.get("ENSAYO") == "1",
-              diferido_min=int(os.environ.get("ENSAYO_DIFERIDO_MIN") or 60))
+              diferido_min=int(os.environ.get("ENSAYO_DIFERIDO_MIN") or 60), github=github)
+    bot.cargar_menu()  # el menú de comandos de Telegram, solo si cambió
     bot.revisar_colgados()
     continuo = "--continuo" in args
     while True:
