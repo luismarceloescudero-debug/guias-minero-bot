@@ -58,7 +58,8 @@ CHOFERES = [
      "texto": "El bot te muestra quién maneja, el camión y el viaje. Si está bien, tocá Sí. Si no, Otro chofer u Otro conjunto.",
      "charla": [{"de": "yo", "txt": "guía a San Martín", "f": 0.12},
                 {"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 La ripiera (Luján) → San Martín",
-                 "botones": ["✅ Sí", "👤 Otro chofer", "🚛 Otro conjunto"], "f": 0.35},
+                 "botones": [["✅ Sí, es así"], ["👤 Otro chofer", "🚛 Otro conjunto"],
+                             ["📍 Otro origen", "📍 Otro destino"]], "f": 0.35},
                 {"de": "yo", "txt": "✅ Sí, es así", "f": 0.8}],
      "voz": "Paso cuatro. Si falta algo, o el camión es de otro chofer, el bot te muestra quién maneja, el camión y el viaje. "
             "Si está bien, tocá Sí. Si no, tocá Otro chofer, u Otro conjunto."},
@@ -66,6 +67,24 @@ CHOFERES = [
      "texto": "Te llega el link y el PDF de la guía. Guardalo y mostralo en el control cuando te lo pidan.",
      "charla": [{"de": "bot", "guia": True, "f": 0.25}],
      "voz": "Paso cinco. ¡Llegó tu guía! Te llega el link y el PDF. Guardalo, y mostralo en el control cuando te lo pidan."},
+    {"tipo": "paso", "icono": "lista", "etiqueta": "Nuevo", "titulo": "¿Te cambian el viaje?",
+     "texto": "Tocá Otro origen u Otro destino y elegí la dirección de la lista. No hace falta escribirla.",
+     "charla": [{"de": "bot", "txt": "Antes de emitir la guía, confirmá:
+👤 Chofer: JUAN PÉREZ
+🚛 TR21 con BA15, 6 ejes
+📍 La ripiera (Luján) → San Martín",
+                 "botones": [["✅ Sí, es así"], ["👤 Otro chofer", "🚛 Otro conjunto"],
+                             ["📍 Otro origen", "📍 Otro destino"]], "toca": "📍 Otro destino", "f": 0.15},
+                {"de": "bot", "txt": "¿A qué destino va? Tocá una dirección:",
+                 "botones": [["📍 la ripiera (Luján)", "📍 Godoy Cruz (planta)"],
+                             ["📍 Tunuyán", "📍 San Juan (Chimbas)"]], "toca": "📍 Tunuyán", "f": 0.52},
+                {"de": "bot", "txt": "Antes de emitir la guía, confirmá:
+👤 Chofer: JUAN PÉREZ
+🚛 TR21 con BA15, 6 ejes
+📍 La ripiera (Luján) → Tunuyán",
+                 "botones": [["✅ Sí, es así"]], "f": 0.85}],
+     "voz": "Y algo nuevo. Si te cambian el viaje, no hace falta escribir nada: tocá Otro origen, u Otro destino, "
+            "y elegí la dirección de la lista. El bot te vuelve a mostrar el viaje para que lo confirmes."},
     {"tipo": "paso", "icono": "idea", "etiqueta": "Nuevo", "titulo": "¿Querés que el bot cambie algo?",
      "texto": "Escribí /mejora y contá qué querés. Le llega directo a Marcelo.",
      "charla": [{"de": "yo", "txt": "/mejora que me avise cuando sale la guía", "f": 0.45},
