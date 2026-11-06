@@ -164,6 +164,20 @@
    "empresa": "HORMISERV SRL",
    "direccion": "Primitivo de la Reta 540, Godoy Cruz, Mendoza"
   },
+  "san_martin": {
+   "nombre": "Planta San Martín",
+   "alias": [
+    "san martin"
+   ],
+   "buscar": [
+    "RN7 LATERAL SUR",
+    "SAN MARTIN"
+   ],
+   "provincia": "Mendoza",
+   "depto": "San Martín",
+   "empresa": "HORMISERV SRL",
+   "direccion": "RN7 Lateral Sur Km 1002, San Martín, Mendoza"
+  },
   "tunuyan": {
    "nombre": "Planta Tunuyán",
    "alias": [
@@ -196,34 +210,6 @@
    ],
    "provincia": "Mendoza",
    "depto": "Luján de Cuyo"
-  },
-  "san_martin": {
-   "nombre": "Planta San Martín",
-   "alias": [
-    "san martin"
-   ],
-   "buscar": [
-    "RN7 LATERAL SUR",
-    "SAN MARTIN"
-   ],
-   "provincia": "Mendoza",
-   "depto": "San Martín",
-   "empresa": "HORMISERV SRL",
-   "direccion": "RN7 Lateral Sur Km 1002, San Martín, Mendoza"
-  },
-  "san_juan": {
-   "nombre": "San Juan (Chimbas)",
-   "alias": [
-    "san juan",
-    "chimbas"
-   ],
-   "buscar": [
-    "BOLIVAR NORTE 1601",
-    "CHIMBAS"
-   ],
-   "provincia": "San Juan",
-   "depto": "",
-   "direccion": "Bolívar Norte 1601, Chimbas, San Juan"
   }
  },
  "canteras": {

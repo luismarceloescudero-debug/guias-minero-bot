@@ -168,12 +168,14 @@ direcciones ya cargadas en `lugares` de `datos/flota.json` y se elige con un toq
 | Planta San Martín | RN7 Lateral Sur Km 1002, San Martín, Mendoza | |
 | Planta Tunuyán | RN40 Km 78, Tunuyán, Mendoza | |
 | Planta Luján | RN7 Km 1072, Luján de Cuyo, Mendoza | misma dirección que la ripiera |
-| San Juan (Chimbas) | Bolívar Norte 1601, Chimbas, San Juan | |
 
 **Links de Google Maps.** Cada lugar tiene su `direccion` escrita y el bot arma el link al mapa solo. Va
 en tres lugares: al confirmar el pedido (el mapa del destino), en la guía emitida (origen y destino) y en
 **`/direcciones`**, que la puede pedir cualquiera —al chofer le sirve para ir—. Si querés el punto exacto
 y no una búsqueda, pegá el link en el campo `maps` del lugar y el bot usa ese.
+
+Fuera de Mendoza no se hacen viajes de áridos (Marcelo, 06/11), así que San Juan (Chimbas) salió de
+la lista. Si alguna vez vuelve, se agrega de nuevo en `lugares` con su `direccion` y listo.
 
 **Ojo con Planta Luján**: comparte dirección con la ripiera, así que una guía entre las dos no es un viaje.
 El bot ahora compara la **dirección** y no la clave, así que ese pedido lo manda a mano en vez de emitirlo. El lugar que ya está del otro lado

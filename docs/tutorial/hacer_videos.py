@@ -74,8 +74,8 @@ CHOFERES = [
                  "botones": [["✅ Sí, es así"], ["👤 Otro chofer", "🚛 Otro conjunto"],
                              ["📍 Otro origen", "📍 Otro destino"]], "toca": "📍 Otro destino", "f": 0.15},
                 {"de": "bot", "txt": "¿A qué destino va? Tocá una dirección:",
-                 "botones": [["📍 Ripiera Luján", "📍 Planta Principal"],
-                             ["📍 Planta Tunuyán", "📍 Planta San Martín"]], "toca": "📍 Planta Tunuyán", "f": 0.52},
+                 "botones": [["📍 Planta Principal", "📍 Planta San Martín"],
+                             ["📍 Planta Tunuyán", "📍 Planta Luján"]], "toca": "📍 Planta Tunuyán", "f": 0.52},
                 {"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 Ripiera Luján → Planta Tunuyán\nhttps://maps.google.com/?q=RN40+Km+78",
                  "botones": [["✅ Sí, es así"]], "f": 0.85}],
      "voz": "Y algo nuevo. Si te cambian el viaje, no hace falta escribir nada: tocá Otro origen, u Otro destino, "

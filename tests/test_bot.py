@@ -152,8 +152,8 @@ class TestPedidos(unittest.TestCase):
         self.assertIsNone(interpretar("guía a tunuyán", FLOTA).cantera)
 
     def test_patentes_directas_y_batea_de_baja(self):
-        p = interpretar("guia a chimbas AD291BF AF378DN", FLOTA)
-        self.assertEqual((p.tractor, p.destino), ("TR21", "san_juan"))
+        p = interpretar("guia a tunuyan AD291BF AF378DN", FLOTA)
+        self.assertEqual((p.tractor, p.destino), ("TR21", "tunuyan"))
         self.assertTrue(p.avisos)
 
     def test_no_es_pedido(self):
@@ -511,7 +511,7 @@ class TestFlujo(unittest.TestCase):
 
     def test_destino_sin_guia_previa_va_a_mano(self):
         self.alta("90000003")
-        self.pedir(CHOFER, "guia a chimbas TR21 BA15")
+        self.pedir(CHOFER, "guia a godoy cruz TR21 BA15")
         self.assertEqual(self.sis.creadas, [])
         self.assertIn("a mano", self.tg.a(ADMIN)[-1]["texto"])
 
