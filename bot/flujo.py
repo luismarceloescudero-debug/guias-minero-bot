@@ -171,24 +171,49 @@ class Bot:
 
     def resumen_diario(self, desde_hora=19):
         """Una vez por día, a partir de las 19, le cuenta a Marcelo cómo fue la jornada: así no tiene
-        que escribir /estado. Si en todo el día no pasó nada, no se manda."""
+        que escribir /estado. Y cierra el día anterior: a veces terminan más tarde que la hora del
+        resumen, y esas guías no entraban en ninguno. Si no pasó nada, no se manda."""
         ahora = datetime.now(G.ART)
-        hoy = hoy_art()
+        hoy, ayer = hoy_art(), (ahora - timedelta(days=1)).strftime("%Y-%m-%d")
         if ahora.hour < desde_hora or self.estado.d.get("resumen_dia") == hoy:
             return False
-        del_dia = [x for x in self.estado.d["pedidos"].values() if x["creado"][:10] == hoy]
-        if not del_dia:
+        partes = [self._resumen_de(hoy, f"📋 Resumen del {ahora.strftime('%d/%m')}")]
+        if self._quedo_pendiente_de(ayer, desde_hora):
+            partes.append(self._resumen_de(
+                ayer, f"🌙 Cierre del {(ahora - timedelta(days=1)).strftime('%d/%m')} "
+                      f"(lo que entró después de las {desde_hora})"))
+        partes = [x for x in partes if x]
+        if not partes:
             return False  # un domingo tranquilo no merece un mensaje
-        self.estado.d["resumen_dia"] = hoy  # se marca antes de mandar: si falla, no se repite todas las corridas
+        self.estado.d["resumen_dia"] = hoy  # se marca antes de mandar: si falla, no se repite cada corrida
         self.estado.guardar()
+        if self.estado.d["pausa"]:
+            partes.append(["⏸ La emisión automática está en pausa."])
+        self.tg.enviar(self.admin, "\n\n".join("\n".join(x) for x in partes))
+        return True
+
+    def _pedidos_del(self, fecha):
+        return [x for x in self.estado.d["pedidos"].values() if x["creado"][:10] == fecha]
+
+    def _quedo_pendiente_de(self, fecha, desde_hora):
+        """¿Vale la pena volver a contar ese día? Sí si entró algo después de la hora del resumen (no
+        lo vio nadie) o si todavía hay algo sin cerrar."""
+        return any(int(x["creado"][11:13]) >= desde_hora or x["estado"] in ESPERANDO + ("cantera", "revisar")
+                   for x in self._pedidos_del(fecha))
+
+    def _resumen_de(self, fecha, titulo):
+        """Las líneas del resumen de un día, o una lista vacía si ese día no pasó nada."""
+        del_dia = self._pedidos_del(fecha)
+        if not del_dia:
+            return []
         por_estado = {}
         for x in del_dia:
             por_estado.setdefault(x["estado"], []).append(x)
-        emitidas = por_estado.get("emitida", [])
+        emitidas = sorted(por_estado.get("emitida", []), key=lambda x: x["creado"])
         trabadas = [x for e in ("a_mano", "revisar", "rechazada", "prueba") for x in por_estado.get(e, [])]
         pendientes = [x for e in ESPERANDO + ("cantera", "cantera_respondio") for x in por_estado.get(e, [])]
-        lineas = [f"📋 Resumen del {ahora.strftime('%d/%m')}",
-                  f"Guías emitidas: {len(emitidas)} de {self.max_dia}"]
+        tope = f" de {self.max_dia}" if fecha == hoy_art() else ""
+        lineas = [titulo, f"Guías emitidas: {len(emitidas)}{tope}"]
         lineas += [f"• {x['nombre'].title()}: {self._lugar(x['destino'])} ({x['creado'][11:16]})" for x in emitidas]
         if trabadas:
             lineas.append(f"Quedaron sin salir: {len(trabadas)}")
@@ -196,10 +221,7 @@ class Bot:
         if pendientes:
             lineas.append(f"Esperando respuesta: {len(pendientes)}")
             lineas += [f"• {x['nombre'].title()}: {x['texto']!r} ({x['estado']})" for x in pendientes]
-        if self.estado.d["pausa"]:
-            lineas.append("⏸ La emisión automática está en pausa.")
-        self.tg.enviar(self.admin, "\n".join(lineas))
-        return True
+        return lineas
 
     def revisar_despertador(self, minutos=25):
         """El despertador de Cloudflare arranca el bot cada minuto. Si entre dos corridas pasó mucho en
