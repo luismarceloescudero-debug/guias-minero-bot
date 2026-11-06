@@ -133,6 +133,17 @@ Iniciar en el bot nuevo.
   cualquier guía ya emitida. Para probarlo sin Telegram: Actions → bot → Run workflow → campo `pdf` con
   el ID de la guía (corre `python -m bot --pdf <ID>` y te lo manda a vos).
 
+## Cambiar el origen y el destino desde el chat
+
+Al confirmar el pedido, el bot ofrece **📍 Otro origen** y **📍 Otro destino**. Tocando uno aparecen las
+direcciones ya cargadas en `lugares` de `datos/flota.json` (la ripiera de Luján, Godoy Cruz, Tunuyán,
+San Martín, San Juan) y se elige con un toque: no hay que escribirlas. El lugar que ya está del otro lado
+del viaje no se ofrece, para que el origen y el destino nunca sean el mismo. Al elegir, el bot vuelve a
+mostrar el viaje para confirmarlo.
+
+Los mismos botones salen cuando el bot pregunta **¿a qué destino va?**, y el destino se puede seguir
+escribiendo a mano como antes. Con una cantera de terceros el origen es la cantera: ahí no se cambia.
+
 ## Videos tutoriales
 
 Dos videos verticales con el mismo dibujo que el flyer «Guía Fácil Hormiserv» y voz en off argentina

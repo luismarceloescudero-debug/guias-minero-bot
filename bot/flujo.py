@@ -602,12 +602,25 @@ class Bot:
         if not p:
             return self.tg.responder_boton(q["id"])
         chofer = chofer_por_dni(self.flota, p["dni"])
-        if accion in ("si", "chofer", "conj") or accion.startswith("va"):
+        lugar_elegido = accion.startswith(("org=", "dest="))
+        if accion in ("si", "chofer", "conj", "org", "dest") or lugar_elegido or accion.startswith("va"):
             if uid != p["uid"]:
                 return self.tg.responder_boton(q["id"], "Este botón es para el que pidió la guía.")
-            if p["estado"] != "confirmar":
+            # El destino también se puede elegir cuando el bot lo está preguntando, antes de la confirmación.
+            esperados = ("confirmar", "esperando_destino") if accion.startswith("dest") else ("confirmar",)
+            if p["estado"] not in esperados:
                 return listo()
             listo()
+            if accion in ("org", "dest"):
+                que = "¿Desde dónde sale?" if accion == "org" else "¿A qué destino va?"
+                otro = p["destino"] if accion == "org" else self._origen_de(p)
+                return self.tg.enviar(p["chat"], f"{que} Tocá una dirección:", p["msg"],
+                                      botones=self._botones_lugares(p, accion, excluir=otro))
+            if lugar_elegido:
+                campo, _, donde = accion.partition("=")
+                p["origen" if campo == "org" else "destino"] = donde
+                p["confirmado"] = False  # cambió el viaje: se vuelve a confirmar
+                return self._avanzar(p)
             if accion == "si":
                 p["confirmado"] = True
                 return self._avanzar(p)
@@ -649,6 +662,16 @@ class Bot:
     def _lugar(self, clave):
         return self.flota["lugares"][clave]["nombre"]
 
+    def _botones_lugares(self, p, que, excluir=None):
+        """Las direcciones precargadas (flota["lugares"]), de a dos por fila, para elegir origen o destino."""
+        op = [(f"📍 {l['nombre']}", f"{que}={k}:{p['clave']}")
+              for k, l in self.flota["lugares"].items() if k != excluir]
+        return [op[i:i + 2] for i in range(0, len(op), 2)]
+
+    def _origen_de(self, p):
+        """El origen del pedido: el elegido, o el de siempre del tractor."""
+        return p["origen"] or (self.flota["tractores"].get(p["tractor"] or "") or {}).get("origen")
+
     def _ultima_batea(self, tractor):
         """La batea del último pedido emitido con ese tractor (solo de ayuda: no se usa sola)."""
         hechos = [p for p in self.estado.d["pedidos"].values()
@@ -677,7 +700,8 @@ class Bot:
 
         if not p["destino"]:
             p["estado"] = "esperando_destino"
-            return self.tg.enviar(chat, f"{hola} ¿A qué destino va? (San Martín, Tunuyán, Godoy Cruz, San Juan…)", msg)
+            return self.tg.enviar(chat, f"{hola} ¿A qué destino va? Tocá una dirección o escribila.", msg,
+                                  botones=self._botones_lugares(p, "dest", excluir=self._origen_de(p)))
 
         if not p["tractor"]:
             propios = tractores_de(self.flota, chofer["dni"])
@@ -724,6 +748,11 @@ class Bot:
                   f"📍 {origen} → {self._lugar(p['destino'])}"]
         botones = [[("✅ Sí, es así", f"si:{p['clave']}")],
                    [("👤 Otro chofer", f"chofer:{p['clave']}"), ("🚛 Otro conjunto", f"conj:{p['clave']}")]]
+        # Con una cantera de terceros el origen es la cantera: ahí no se cambia.
+        cambiar = [("📍 Otro destino", f"dest:{p['clave']}")]
+        if not p["cantera"]:
+            cambiar.insert(0, ("📍 Otro origen", f"org:{p['clave']}"))
+        botones.append(cambiar)
         dueño = dueño_habitual(self.flota, c["tractor"])
         if dueño and dueño["dni"] != chofer["dni"]:
             lineas.append(f"⚠️ El {c['tractor']} suele ir con {dueño['nombre'].title()}.")

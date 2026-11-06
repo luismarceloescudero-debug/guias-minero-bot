@@ -597,6 +597,59 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class TestOrigenDestino(unittest.TestCase):
+    """Botones de cambio de origen y destino, con las direcciones ya cargadas en la flota."""
+    setUp, tearDown, pedir, alta = TestFlujo.setUp, TestFlujo.tearDown, TestFlujo.pedir, TestFlujo.alta
+
+    @staticmethod
+    def datos(botones):
+        return [d for fila in (botones or []) for _, d in fila]
+
+    def test_la_confirmacion_ofrece_cambiar_origen_y_destino(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia a tunuyan TR20 BA20 para Chofer Ejemplo 1", 5))
+        pregunta = self.tg.a(CHOFER)[-1]
+        self.assertIn(f"org:{CHOFER}:5", self.datos(pregunta["botones"]))
+        self.assertIn(f"dest:{CHOFER}:5", self.datos(pregunta["botones"]))
+
+    def test_al_preguntar_el_destino_ofrece_las_direcciones(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia TR20 BA20", 5))
+        pide = self.tg.a(CHOFER)[-1]
+        self.assertIn("Tocá una dirección", pide["texto"])
+        datos = self.datos(pide["botones"])
+        self.assertIn(f"dest=san_martin:{CHOFER}:5", datos)
+        self.assertNotIn(f"dest=lujan:{CHOFER}:5", datos)  # Luján es el origen del TR20: no se ofrece
+
+    def test_elegir_el_destino_con_el_boton_lleva_a_confirmar(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia TR20 BA20", 5))
+        self.bot.procesar(boton(CHOFER, f"dest=san_martin:{CHOFER}:5"))
+        self.assertIn("→ San Martín", self.tg.a(CHOFER)[-1]["texto"])
+        self.bot.procesar(boton(CHOFER, f"si:{CHOFER}:5"))
+        self.assertEqual(len(self.sis.creadas), 1)
+
+    def test_otro_origen_lista_las_direcciones_y_cambia_el_viaje(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia a tunuyan TR20 BA20 para Chofer Ejemplo 1", 5))
+        self.bot.procesar(boton(CHOFER, f"org:{CHOFER}:5"))
+        lista = self.tg.a(CHOFER)[-1]
+        self.assertIn("¿Desde dónde sale?", lista["texto"])
+        datos = self.datos(lista["botones"])
+        self.assertIn(f"org=godoy_cruz:{CHOFER}:5", datos)
+        self.assertNotIn(f"org=tunuyan:{CHOFER}:5", datos)  # Tunuyán es el destino: no puede ser también el origen
+        self.bot.procesar(boton(CHOFER, f"org=godoy_cruz:{CHOFER}:5"))
+        self.assertIn("Godoy Cruz (planta) → Tunuyán", self.tg.a(CHOFER)[-1]["texto"])
+
+    def test_el_boton_es_solo_del_que_pidio(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia a tunuyan TR20 BA20 para Chofer Ejemplo 1", 5))
+        antes = len(self.tg.enviados)
+        self.bot.procesar(boton(4444, f"dest=san_martin:{CHOFER}:5"))
+        self.assertEqual(len(self.tg.enviados), antes)
+        self.assertEqual(self.estado.d["pedidos"][f"{CHOFER}:5"]["destino"], "tunuyan")
+
+
 class TestComandosNuevos(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
