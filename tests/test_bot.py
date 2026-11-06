@@ -272,7 +272,7 @@ class TestFlujo(unittest.TestCase):
         self.alta()
         self.pedir(CHOFER, "guia de fretes a Tunuyan TR 14 batea 09")
         self.assertEqual(self.sis.creadas, [])
-        self.assertIn("LEE010 - LLM991 - 5 EJES - CHOFER EJEMPLO 1 - 90000001 - TUNUYÁN", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertIn("LEE010 - LLM991 - 5 EJES - CHOFER EJEMPLO 1 - 90000001 - PLANTA TUNUYÁN", self.tg.a(ADMIN)[-1]["texto"])
         self.assertIn("Marcelo", self.tg.a(CHOFER)[-1]["texto"])  # Frettes todavía no se conectó
 
     def test_frettes_confirma_conjunto_y_manda_link_whatsapp(self):
@@ -708,7 +708,7 @@ class TestOrigenDestino(unittest.TestCase):
         self.alta()
         self.bot.procesar(msg(CHOFER, "guia TR20 BA20", 5))
         self.bot.procesar(boton(CHOFER, f"dest=san_martin:{CHOFER}:5"))
-        self.assertIn("→ San Martín", self.tg.a(CHOFER)[-1]["texto"])
+        self.assertIn("→ Planta San Martín", self.tg.a(CHOFER)[-1]["texto"])
         self.bot.procesar(boton(CHOFER, f"si:{CHOFER}:5"))
         self.assertEqual(len(self.sis.creadas), 1)
 
@@ -722,7 +722,7 @@ class TestOrigenDestino(unittest.TestCase):
         self.assertIn(f"org=godoy_cruz:{CHOFER}:5", datos)
         self.assertNotIn(f"org=tunuyan:{CHOFER}:5", datos)  # Tunuyán es el destino: no puede ser también el origen
         self.bot.procesar(boton(CHOFER, f"org=godoy_cruz:{CHOFER}:5"))
-        self.assertIn("Godoy Cruz (planta) → Tunuyán", self.tg.a(CHOFER)[-1]["texto"])
+        self.assertIn("Planta Principal (Godoy Cruz) → Planta Tunuyán", self.tg.a(CHOFER)[-1]["texto"])
 
     def test_el_boton_es_solo_del_que_pidio(self):
         self.alta()
@@ -752,8 +752,8 @@ class TestComandosNuevos(unittest.TestCase):
         (s1, todos), (s2, admin) = self.tg.menus
         self.assertEqual(s1, {"type": "default"})
         self.assertEqual(s2, {"type": "chat", "chat_id": ADMIN})
-        self.assertEqual([c for c, _ in todos], ["start", "alta", "id", "mejora"])
-        self.assertEqual([c for c, _ in admin], ["start", "alta", "id", "mejora", "estado", "flota", "chofer",
+        self.assertEqual([c for c, _ in todos], ["start", "alta", "id", "mejora", "direcciones"])
+        self.assertEqual([c for c, _ in admin], ["start", "alta", "id", "mejora", "direcciones", "estado", "flota", "chofer",
                                                  "tractor", "batea", "conjunto", "baja", "deshacer", "parejas",
                                                  "pausa",
                                                  "seguir", "prueba", "pdf"])
@@ -1071,6 +1071,55 @@ class TestParejas(unittest.TestCase):
     def test_solo_el_admin(self):
         self.bot.procesar(msg(CHOFER, "/parejas"))
         self.assertIn("no disponible", self.tg.a(CHOFER)[-1]["texto"])
+
+
+class TestDireccionesYMapas(unittest.TestCase):
+    """Las direcciones precargadas, con link a Google Maps (Marcelo, 06/11)."""
+    setUp, tearDown, pedir, alta = TestFlujo.setUp, TestFlujo.tearDown, TestFlujo.pedir, TestFlujo.alta
+
+    def test_direcciones_lista_todo_con_link_al_mapa(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "/direcciones"))
+        t = self.tg.a(CHOFER)[-1]["texto"]
+        for nombre in ("Ripiera Luján", "Planta Principal (Godoy Cruz)", "Planta San Martín",
+                       "Planta Tunuyán", "Planta Luján"):
+            self.assertIn(nombre, t)
+        self.assertIn("HORMISERV SRL", t)
+        self.assertIn("RN7 Km 1072, Luján de Cuyo, Mendoza", t)
+        self.assertIn("https://www.google.com/maps/search/?api=1&query=RN7%20Km%201072", t)
+        self.assertIn("comparte dirección", t)   # Planta Luján y la ripiera
+
+    def test_la_pide_cualquiera_sin_estar_de_alta(self):
+        self.bot.procesar(msg(4444, "/direcciones"))
+        self.assertIn("Direcciones cargadas", self.tg.a(4444)[-1]["texto"])
+
+    def test_al_confirmar_va_el_mapa_del_destino(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia a tunuyan TR20 BA20 para Chofer Ejemplo 1", 5))
+        t = self.tg.a(CHOFER)[-1]["texto"]
+        self.assertIn("📍 Ripiera Luján → Planta Tunuyán", t)
+        self.assertIn("query=RN40%20Km%2078", t)
+
+    def test_la_guia_emitida_lleva_los_dos_mapas(self):
+        self.alta()
+        self.pedir(CHOFER, "guia a tunuyan TR21 BA15")
+        t = self.tg.a(CHOFER)[-1]["texto"]
+        self.assertIn("📍 Origen: https://www.google.com/maps/", t)
+        self.assertIn("📍 Destino: https://www.google.com/maps/", t)
+
+    def test_un_viaje_entre_dos_lugares_de_la_misma_direccion_no_se_emite(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia a tunuyan TR21 BA15", 7))
+        p = self.estado.d["pedidos"][f"{CHOFER}:7"]
+        p["destino"] = "planta_lujan"          # misma dirección que la ripiera, que es el origen
+        self.bot.procesar(boton(CHOFER, f"si:{CHOFER}:7"))
+        self.assertEqual(self.sis.creadas, [])
+        self.assertIn("la misma dirección", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_el_lugar_con_maps_propio_usa_ese_link(self):
+        self.bot.flota["lugares"]["tunuyan"]["maps"] = "https://maps.app.goo.gl/ejemplo"
+        self.bot.procesar(msg(ADMIN, "/direcciones"))
+        self.assertIn("https://maps.app.goo.gl/ejemplo", self.tg.a(ADMIN)[-1]["texto"])
 
 
 class TestGitHub(unittest.TestCase):

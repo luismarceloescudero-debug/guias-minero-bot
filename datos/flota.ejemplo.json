@@ -1,215 +1,241 @@
 {
-  "pesos_por_ejes": {
-    "5": {
-      "tara": 17,
-      "neto": 25
-    },
-    "6": {
-      "tara": 18,
-      "neto": 27
-    },
-    "2": {
-      "tara": 7,
-      "neto": 7
-    }
+ "pesos_por_ejes": {
+  "5": {
+   "tara": 17,
+   "neto": 25
   },
-  "tractores": {
-    "TR14": {
-      "dominio": "LEE010",
-      "ejes": 5,
-      "origen": "lujan",
-      "chofer": "90000004",
-      "batea": "BA14"
-    },
-    "TR18": {
-      "dominio": "AB042SY",
-      "ejes": 5,
-      "origen": "lujan",
-      "chofer": "90000004",
-      "batea": "BA14"
-    },
-    "TR20": {
-      "dominio": "AD031FG",
-      "ejes": 5,
-      "origen": "lujan",
-      "chofer": "90000001",
-      "batea": "BA20"
-    },
-    "TR21": {
-      "dominio": "AD291BF",
-      "ejes": 6,
-      "origen": "lujan",
-      "chofer": "90000002",
-      "batea": "BA15"
-    },
-    "TR23": {
-      "dominio": "AE034SY",
-      "ejes": 6,
-      "origen": "lujan",
-      "chofer": "90000003",
-      "batea": "BA22"
-    },
-    "TR32": {
-      "dominio": "AF878MF",
-      "ejes": 6,
-      "origen": "lujan",
-      "chofer": "90000003",
-      "batea": "BA14"
-    },
-    "TR34": {
-      "dominio": "AH338BX",
-      "ejes": 6,
-      "origen": "lujan",
-      "batea": "BA15",
-      "chofer": "90000008"
-    },
-    "TR35": {
-      "dominio": "AH380RB",
-      "ejes": 5,
-      "origen": "lujan",
-      "chofer": "90000006",
-      "batea": "BA09"
-    },
-    "VL11": {
-      "dominio": "OJV377",
-      "ejes": 2,
-      "origen": "godoy_cruz",
-      "sin_batea": true,
-      "chofer": "90000007"
-    }
+  "6": {
+   "tara": 18,
+   "neto": 27
   },
-  "bateas": {
-    "BA09": "LLM991",
-    "BA14": "AB108XC",
-    "BA15": "AC815JC",
-    "BA20": "AE933RF",
-    "BA22": "AG878PR"
-  },
-  "bateas_de_baja": [
-    "AF378DN"
-  ],
-  "choferes": [
-    {
-      "nombre": "CHOFER EJEMPLO 1",
-      "dni": "90000001"
-    },
-    {
-      "nombre": "CHOFER EJEMPLO 2",
-      "dni": "90000002"
-    },
-    {
-      "nombre": "CHOFER EJEMPLO 3",
-      "dni": "90000003"
-    },
-    {
-      "nombre": "CHOFER EJEMPLO 4",
-      "dni": "90000004"
-    },
-    {
-      "nombre": "CHOFER EJEMPLO 5",
-      "dni": "90000005"
-    },
-    {
-      "nombre": "CHOFER EJEMPLO 6",
-      "dni": "90000006"
-    },
-    {
-      "nombre": "CHOFER EJEMPLO 7",
-      "dni": "90000007"
-    },
-    {
-      "nombre": "CHOFER EJEMPLO 8",
-      "dni": "90000008"
-    },
-    {
-      "nombre": "CHOFER EJEMPLO 9",
-      "dni": "90000009"
-    },
-    {
-      "nombre": "CHOFER EJEMPLO 10",
-      "dni": "90000010"
-    }
-  ],
-  "lugares": {
-    "lujan": {
-      "nombre": "la ripiera (Luján)",
-      "alias": [
-        "ripiera",
-        "lujan",
-        "lujan de cuyo"
-      ],
-      "buscar": [
-        "RN7 KM 1072",
-        "RN 7 KM 1072",
-        "RN7 KM1072"
-      ],
-      "provincia": "Mendoza",
-      "depto": "Luján de Cuyo"
-    },
-    "godoy_cruz": {
-      "nombre": "Godoy Cruz (planta)",
-      "alias": [
-        "godoy cruz",
-        "godoy",
-        "planta",
-        "reta"
-      ],
-      "buscar": [
-        "PRIMITIVO DE LA RETA"
-      ],
-      "provincia": "Mendoza",
-      "depto": "Godoy Cruz"
-    },
-    "tunuyan": {
-      "nombre": "Tunuyán",
-      "alias": [
-        "tunuyan"
-      ],
-      "buscar": [
-        "RN40 KM78",
-        "RN40 KM 78",
-        "RN 40 KM 78",
-        "TUNUYAN"
-      ],
-      "provincia": "Mendoza",
-      "depto": "Tunuyán"
-    },
-    "san_martin": {
-      "nombre": "San Martín",
-      "alias": [
-        "san martin"
-      ],
-      "buscar": [
-        "RN7 LATERAL SUR",
-        "SAN MARTIN"
-      ],
-      "provincia": "Mendoza",
-      "depto": "San Martín"
-    },
-    "san_juan": {
-      "nombre": "San Juan (Chimbas)",
-      "alias": [
-        "san juan",
-        "chimbas"
-      ],
-      "buscar": [
-        "BOLIVAR NORTE 1601",
-        "CHIMBAS"
-      ],
-      "provincia": "San Juan",
-      "depto": ""
-    }
-  },
-  "canteras": {
-    "frettes": {
-      "nombre": "Frettes",
-      "alias": [
-        "frettes",
-        "fretes",
-        "frete",
-        "frettez"
-      ],
-      "whatsapp": ""
-    }
+  "2": {
+   "tara": 7,
+   "neto": 7
   }
+ },
+ "tractores": {
+  "TR14": {
+   "dominio": "LEE010",
+   "ejes": 5,
+   "origen": "lujan",
+   "chofer": "90000004",
+   "batea": "BA14"
+  },
+  "TR18": {
+   "dominio": "AB042SY",
+   "ejes": 5,
+   "origen": "lujan",
+   "chofer": "90000004",
+   "batea": "BA14"
+  },
+  "TR20": {
+   "dominio": "AD031FG",
+   "ejes": 5,
+   "origen": "lujan",
+   "chofer": "90000001",
+   "batea": "BA20"
+  },
+  "TR21": {
+   "dominio": "AD291BF",
+   "ejes": 6,
+   "origen": "lujan",
+   "chofer": "90000002",
+   "batea": "BA15"
+  },
+  "TR23": {
+   "dominio": "AE034SY",
+   "ejes": 6,
+   "origen": "lujan",
+   "chofer": "90000003",
+   "batea": "BA22"
+  },
+  "TR32": {
+   "dominio": "AF878MF",
+   "ejes": 6,
+   "origen": "lujan",
+   "chofer": "90000003",
+   "batea": "BA14"
+  },
+  "TR34": {
+   "dominio": "AH338BX",
+   "ejes": 6,
+   "origen": "lujan",
+   "batea": "BA15",
+   "chofer": "90000008"
+  },
+  "TR35": {
+   "dominio": "AH380RB",
+   "ejes": 5,
+   "origen": "lujan",
+   "chofer": "90000006",
+   "batea": "BA09"
+  },
+  "VL11": {
+   "dominio": "OJV377",
+   "ejes": 2,
+   "origen": "godoy_cruz",
+   "sin_batea": true,
+   "chofer": "90000007"
+  }
+ },
+ "bateas": {
+  "BA09": "LLM991",
+  "BA14": "AB108XC",
+  "BA15": "AC815JC",
+  "BA20": "AE933RF",
+  "BA22": "AG878PR"
+ },
+ "bateas_de_baja": [
+  "AF378DN"
+ ],
+ "choferes": [
+  {
+   "nombre": "CHOFER EJEMPLO 1",
+   "dni": "90000001"
+  },
+  {
+   "nombre": "CHOFER EJEMPLO 2",
+   "dni": "90000002"
+  },
+  {
+   "nombre": "CHOFER EJEMPLO 3",
+   "dni": "90000003"
+  },
+  {
+   "nombre": "CHOFER EJEMPLO 4",
+   "dni": "90000004"
+  },
+  {
+   "nombre": "CHOFER EJEMPLO 5",
+   "dni": "90000005"
+  },
+  {
+   "nombre": "CHOFER EJEMPLO 6",
+   "dni": "90000006"
+  },
+  {
+   "nombre": "CHOFER EJEMPLO 7",
+   "dni": "90000007"
+  },
+  {
+   "nombre": "CHOFER EJEMPLO 8",
+   "dni": "90000008"
+  },
+  {
+   "nombre": "CHOFER EJEMPLO 9",
+   "dni": "90000009"
+  },
+  {
+   "nombre": "CHOFER EJEMPLO 10",
+   "dni": "90000010"
+  }
+ ],
+ "lugares": {
+  "lujan": {
+   "nombre": "Ripiera Luján",
+   "alias": [
+    "ripiera",
+    "lujan",
+    "lujan de cuyo"
+   ],
+   "buscar": [
+    "RN7 KM 1072",
+    "RN 7 KM 1072",
+    "RN7 KM1072"
+   ],
+   "provincia": "Mendoza",
+   "depto": "Luján de Cuyo",
+   "empresa": "HORMISERV SRL",
+   "direccion": "RN7 Km 1072, Luján de Cuyo, Mendoza"
+  },
+  "godoy_cruz": {
+   "nombre": "Planta Principal (Godoy Cruz)",
+   "alias": [
+    "godoy cruz",
+    "godoy",
+    "planta",
+    "reta"
+   ],
+   "buscar": [
+    "PRIMITIVO DE LA RETA"
+   ],
+   "provincia": "Mendoza",
+   "depto": "Godoy Cruz",
+   "empresa": "HORMISERV SRL",
+   "direccion": "Primitivo de la Reta 540, Godoy Cruz, Mendoza"
+  },
+  "tunuyan": {
+   "nombre": "Planta Tunuyán",
+   "alias": [
+    "tunuyan"
+   ],
+   "buscar": [
+    "RN40 KM78",
+    "RN40 KM 78",
+    "RN 40 KM 78",
+    "TUNUYAN"
+   ],
+   "provincia": "Mendoza",
+   "depto": "Tunuyán",
+   "empresa": "HORMISERV SRL",
+   "direccion": "RN40 Km 78, Tunuyán, Mendoza"
+  },
+  "planta_lujan": {
+   "nombre": "Planta Luján",
+   "empresa": "HORMISERV SRL",
+   "direccion": "RN7 Km 1072, Luján de Cuyo, Mendoza",
+   "misma_direccion_que": "lujan",
+   "alias": [
+    "planta lujan",
+    "planta de lujan"
+   ],
+   "buscar": [
+    "RN7 KM 1072",
+    "RN 7 KM 1072",
+    "RN7 KM1072"
+   ],
+   "provincia": "Mendoza",
+   "depto": "Luján de Cuyo"
+  },
+  "san_martin": {
+   "nombre": "Planta San Martín",
+   "alias": [
+    "san martin"
+   ],
+   "buscar": [
+    "RN7 LATERAL SUR",
+    "SAN MARTIN"
+   ],
+   "provincia": "Mendoza",
+   "depto": "San Martín",
+   "empresa": "HORMISERV SRL",
+   "direccion": "RN7 Lateral Sur Km 1002, San Martín, Mendoza"
+  },
+  "san_juan": {
+   "nombre": "San Juan (Chimbas)",
+   "alias": [
+    "san juan",
+    "chimbas"
+   ],
+   "buscar": [
+    "BOLIVAR NORTE 1601",
+    "CHIMBAS"
+   ],
+   "provincia": "San Juan",
+   "depto": "",
+   "direccion": "Bolívar Norte 1601, Chimbas, San Juan"
+  }
+ },
+ "canteras": {
+  "frettes": {
+   "nombre": "Frettes",
+   "alias": [
+    "frettes",
+    "fretes",
+    "frete",
+    "frettez"
+   ],
+   "whatsapp": ""
+  }
+ }
 }
