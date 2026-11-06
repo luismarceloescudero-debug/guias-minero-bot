@@ -186,7 +186,10 @@ escribiendo a mano como antes. Con una cantera de terceros el origen es la cante
 ## Videos tutoriales
 
 Dos videos verticales con el mismo dibujo que el flyer «Guía Fácil Hormiserv» y voz en off argentina
-(datos inventados):
+(datos inventados). El camión tiene la silueta parecida a la de verdad —parabrisas, ventanilla, puerta,
+espejo, faro, parrilla, estribo, escape atrás de la cabina, patas de apoyo y los refuerzos de la batea— y
+**la cantidad de ejes se respeta en cada escena**: el tractor lleva uno adelante y el resto atrás, y la
+batea los lleva todos atrás. La ficha de un tractor dibuja solo el tractor; la de una batea, solo la batea:
 
 - `tutorial-choferes.mp4`: pedir la guía en 5 pasos y `/mejora`. Para el grupo de choferes.
 - `tutorial-marcelo.mp4`: el menú y los comandos de admin (`/chofer`, `/tractor`, `/batea`, `/conjunto`,
