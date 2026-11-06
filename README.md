@@ -216,6 +216,10 @@ python docs/tutorial/hacer_videos.py ../tutorial choferes   # uno solo
 ```
 
 `docs/tutorial/escenario.html` es el dibujo (copia del flyer); el script lo filma cuadro por cuadro.
+El camión está dibujado a partir de las fotos de la flota (Marcelo, 06/11): tractor de cabina
+adelantada (sin trompa), tándem trasero pegado a la cabina y con rueda doble, batea Randon más
+alta adelante, con escalera, guardabarros y el tren de ejes neumático (los fuelles entre el eje y
+el chasis). La cantidad de ejes del tractor y de la batea se respeta en cada escena.
 Necesita `ffmpeg` e internet (letras de Google Fonts y la voz `es-AR-TomasNeural`). Los MP4 no se suben al repo.
 
 ## Ejes y pesos
