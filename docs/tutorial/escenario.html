@@ -36,18 +36,12 @@ p { margin: 0; }
 .portada .sub { font-size: 23px; }
 .ruta { position: relative; height: 210px; margin-top: 16px; }
 .ruta .asfalto { position: absolute; left: -40px; right: -40px; bottom: 0; height: 40px; background: var(--ciruela); }
-.ciruela .ruta .asfalto { background: var(--ciruela-suave); border-top: 3px solid var(--amarillo); }
+.ciruela .ruta .asfalto { background: #2b1830; }
 .ruta .asfalto::after { content: ""; position: absolute; left: 0; right: 0; top: 18px; height: 5px;
   background: repeating-linear-gradient(90deg, var(--amarillo) 0 34px, transparent 34px 70px); animation: rayas 1s linear infinite; }
 @keyframes rayas { to { background-position: -70px 0; } }
 .camion { position: absolute; bottom: 26px; width: 420px; left: 50%; transform: translateX(-50%); animation: rebote .5s ease-in-out infinite alternate; }
 @keyframes rebote { to { transform: translate(-50%, -3px); } }
-/* Tractor blanco con contorno negro (Marcelo, 06/11): se ve igual sobre el cielo, el papel y el fondo
-   ciruela del cierre, donde antes desaparecía (era ciruela sobre ciruela, contraste 1:1). El interno va en
-   negro y bien grueso. Las variables CSS cruzan el <use>; un selector ".ciruela .cuerpo" no. */
-.cuerpo { fill: var(--cuerpo, #fff); stroke: var(--cuerpo-borde, #1b1b1b); stroke-width: 3; stroke-linejoin: round; }
-.chapa { fill: var(--chapa, #e9e9ea); stroke: #1b1b1b; }
-.interno { fill: #1b1b1b; }
 .rueda { transform-box: fill-box; transform-origin: center; animation: girar .7s linear infinite; }
 @keyframes girar { to { transform: rotate(-360deg); } }
 .humo { animation: humo 1.6s ease-out infinite; transform-box: fill-box; transform-origin: center; }
@@ -159,17 +153,17 @@ p { margin: 0; }
     <g id="dib-camion">
       <circle class="humo" cx="232" cy="12" r="9" fill="#c9c2cc"/>
       <circle class="humo b" cx="232" cy="12" r="9" fill="#c9c2cc"/>
-      <rect x="228" y="14" width="7" height="22" rx="3" class="cuerpo" fill="#fff"/>
+      <rect x="228" y="14" width="7" height="22" rx="3" fill="#fff" stroke="#1b1b1b" stroke-width="3"/>
       <circle cx="60" cy="40" r="16" fill="#9a8a7b"/><circle cx="92" cy="34" r="20" fill="#b3a393"/>
       <circle cx="128" cy="38" r="17" fill="#8d7d6e"/><circle cx="160" cy="40" r="15" fill="#a89786"/>
       <circle cx="110" cy="22" r="12" fill="#9a8a7b"/>
-      <polygon points="24,44 206,44 194,100 36,100" class="chapa" fill="#e9e9ea" stroke="#1b1b1b" stroke-width="5" stroke-linejoin="round"/>
-      <text x="115" y="84" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="26" class="interno" fill="#1b1b1b">BA</text>
-      <rect x="20" y="100" width="280" height="10" rx="4" class="cuerpo" fill="#fff"/>
-      <path d="M220 40 h52 q22 0 26 24 l4 36 h-82 z" class="cuerpo" fill="#fff"/>
-      <rect x="252" y="48" width="34" height="28" rx="6" fill="#dff1fb" stroke="#1b1b1b" stroke-width="2.5"/>
-      <text x="256" y="95" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="19" class="interno" fill="#1b1b1b">TR</text>
-      <circle cx="298" cy="94" r="5" fill="#eed500" stroke="#1b1b1b" stroke-width="2"/>
+      <polygon points="24,44 206,44 194,100 36,100" fill="#e9e9ea" stroke="#1b1b1b" stroke-width="5" stroke-linejoin="round"/>
+      <text x="115" y="84" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="26" fill="#1b1b1b">BA</text>
+      <rect x="20" y="100" width="280" height="10" rx="4" fill="#fff" stroke="#1b1b1b" stroke-width="3"/>
+      <path d="M220 40 h52 q22 0 26 24 l4 36 h-82 z" fill="#fff" stroke="#1b1b1b" stroke-width="3" stroke-linejoin="round"/>
+      <rect x="252" y="48" width="34" height="28" rx="6" fill="#dff1fb"/>
+      <text x="236" y="92" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="20" fill="#1b1b1b">TR</text>
+      <circle cx="298" cy="94" r="5" fill="#eed500"/>
       <g class="rueda"><circle cx="62" cy="118" r="15" fill="#2b1830"/><circle cx="62" cy="118" r="6" fill="#eed500"/><rect x="60" y="105" width="4" height="8" fill="#eed500"/></g>
       <g class="rueda"><circle cx="100" cy="118" r="15" fill="#2b1830"/><circle cx="100" cy="118" r="6" fill="#eed500"/><rect x="98" y="105" width="4" height="8" fill="#eed500"/></g>
       <g class="rueda"><circle cx="170" cy="118" r="15" fill="#2b1830"/><circle cx="170" cy="118" r="6" fill="#eed500"/><rect x="168" y="105" width="4" height="8" fill="#eed500"/></g>
