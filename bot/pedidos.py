@@ -86,12 +86,16 @@ def interpretar(texto, flota):
         for alias in sorted(lugar["alias"], key=len, reverse=True):
             for m in re.finditer(rf"\b{re.escape(alias)}\b", t):
                 encontrados.append((m.start(), m.end(), clave))
-    encontrados.sort()
+    # Primero se queda con los nombres mas largos: "planta lujan" le gana a "planta" y a "lujan",
+    # que son pedazos del mismo texto. Despues se leen de izquierda a derecha para saber cual es
+    # el origen y cual el destino.
+    encontrados.sort(key=lambda x: (x[0] - x[1], x[0]))
     usados = []
     for ini, fin, clave in encontrados:
         if any(ini < f and fin > i for i, f, _ in usados):
             continue  # "lujan de cuyo" ya cubre "lujan"
         usados.append((ini, fin, clave))
+    for ini, fin, clave in sorted(usados):
         previa = t[:ini].split()[-1:] or [""]
         if previa[0] in ("de", "desde", "del"):
             p.origen = clave

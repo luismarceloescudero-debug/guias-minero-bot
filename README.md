@@ -169,6 +169,11 @@ direcciones ya cargadas en `lugares` de `datos/flota.json` y se elige con un toq
 | Planta Tunuyán | RN40 Km 78, Tunuyán, Mendoza | |
 | Planta Luján | RN7 Km 1072, Luján de Cuyo, Mendoza | misma dirección que la ripiera |
 
+**Cómo nombrarlos al escribir.** Cada lugar entiende varias formas: `planta principal` o `la planta`
+(Godoy Cruz), `planta san martín`, `planta tunuyán`, `planta luján`, `la ripiera` o `luján de cuyo`.
+Gana siempre **el nombre más largo**: `planta luján` no cae en la ripiera ni en la planta principal,
+aunque `luján` y `planta` sean pedazos de ese mismo texto.
+
 **Links de Google Maps.** Cada lugar tiene su `direccion` escrita y el bot arma el link al mapa solo. Va
 en tres lugares: al confirmar el pedido (el mapa del destino), en la guía emitida (origen y destino) y en
 **`/direcciones`**, que la puede pedir cualquiera —al chofer le sirve para ir—. Si querés el punto exacto

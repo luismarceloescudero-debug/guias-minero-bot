@@ -156,6 +156,20 @@ class TestPedidos(unittest.TestCase):
         self.assertEqual((p.tractor, p.destino), ("TR21", "tunuyan"))
         self.assertTrue(p.avisos)
 
+    def test_el_nombre_mas_largo_del_lugar_gana(self):
+        """"planta lujan" no puede caer en la ripiera ni en la planta principal, que son pedazos
+        del mismo texto (se vio probando con la flota real, 06/11)."""
+        self.assertEqual(interpretar("guia a planta lujan TR21 BA15", FLOTA).destino, "planta_lujan")
+        self.assertEqual(interpretar("guia a planta principal TR21 BA15", FLOTA).destino, "godoy_cruz")
+        self.assertEqual(interpretar("guia a planta san martin TR21 BA15", FLOTA).destino, "san_martin")
+        p = interpretar("guia de planta tunuyan a san martin TR21 BA15", FLOTA)
+        self.assertEqual((p.origen, p.destino), ("tunuyan", "san_martin"))
+
+    def test_san_juan_ya_no_es_un_lugar(self):
+        """No se hacen viajes de aridos a otras provincias (Marcelo, 06/11)."""
+        self.assertNotIn("san_juan", FLOTA["lugares"])
+        self.assertIsNone(interpretar("guia a chimbas TR21 BA15", FLOTA).destino)
+
     def test_no_es_pedido(self):
         self.assertIsNone(interpretar("Km 123456 hs 4500", FLOTA))
 
