@@ -136,7 +136,9 @@
    "alias": [
     "ripiera",
     "lujan",
-    "lujan de cuyo"
+    "lujan de cuyo",
+    "ripiera lujan",
+    "la ripiera"
    ],
    "buscar": [
     "RN7 KM 1072",
@@ -154,7 +156,9 @@
     "godoy cruz",
     "godoy",
     "planta",
-    "reta"
+    "reta",
+    "planta principal",
+    "principal"
    ],
    "buscar": [
     "PRIMITIVO DE LA RETA"
@@ -167,7 +171,8 @@
   "san_martin": {
    "nombre": "Planta San Martín",
    "alias": [
-    "san martin"
+    "san martin",
+    "planta san martin"
    ],
    "buscar": [
     "RN7 LATERAL SUR",
@@ -181,7 +186,8 @@
   "tunuyan": {
    "nombre": "Planta Tunuyán",
    "alias": [
-    "tunuyan"
+    "tunuyan",
+    "planta tunuyan"
    ],
    "buscar": [
     "RN40 KM78",
