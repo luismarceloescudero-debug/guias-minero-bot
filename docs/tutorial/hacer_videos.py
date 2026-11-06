@@ -69,19 +69,13 @@ CHOFERES = [
      "voz": "Paso cinco. ¡Llegó tu guía! Te llega el link y el PDF. Guardalo, y mostralo en el control cuando te lo pidan."},
     {"tipo": "paso", "icono": "lista", "etiqueta": "Nuevo", "titulo": "¿Te cambian el viaje?",
      "texto": "Tocá Otro origen u Otro destino y elegí la dirección de la lista. No hace falta escribirla.",
-     "charla": [{"de": "bot", "txt": "Antes de emitir la guía, confirmá:
-👤 Chofer: JUAN PÉREZ
-🚛 TR21 con BA15, 6 ejes
-📍 La ripiera (Luján) → San Martín",
+     "charla": [{"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 La ripiera (Luján) → San Martín",
                  "botones": [["✅ Sí, es así"], ["👤 Otro chofer", "🚛 Otro conjunto"],
                              ["📍 Otro origen", "📍 Otro destino"]], "toca": "📍 Otro destino", "f": 0.15},
                 {"de": "bot", "txt": "¿A qué destino va? Tocá una dirección:",
                  "botones": [["📍 la ripiera (Luján)", "📍 Godoy Cruz (planta)"],
                              ["📍 Tunuyán", "📍 San Juan (Chimbas)"]], "toca": "📍 Tunuyán", "f": 0.52},
-                {"de": "bot", "txt": "Antes de emitir la guía, confirmá:
-👤 Chofer: JUAN PÉREZ
-🚛 TR21 con BA15, 6 ejes
-📍 La ripiera (Luján) → Tunuyán",
+                {"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 La ripiera (Luján) → Tunuyán",
                  "botones": [["✅ Sí, es así"]], "f": 0.85}],
      "voz": "Y algo nuevo. Si te cambian el viaje, no hace falta escribir nada: tocá Otro origen, u Otro destino, "
             "y elegí la dirección de la lista. El bot te vuelve a mostrar el viaje para que lo confirmes."},
