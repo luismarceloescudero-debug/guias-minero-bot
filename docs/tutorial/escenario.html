@@ -151,67 +151,99 @@ p { margin: 0; }
 <body>
 <div id="escena"></div>
 <script>
-// El camión del flyer, con la silueta parecida a la de verdad (Marcelo, 06/11): parabrisas,
-// ventanilla, puerta, espejo, faro, parrilla, estribo, escape atrás de la cabina, patas de apoyo y
-// los refuerzos de la batea. Mira a la derecha, así que la batea queda a la izquierda.
-// LOS EJES SE RESPETAN: el tractor lleva 1 adelante y el resto atrás; la batea, todos atrás.
+// El camión del flyer, dibujado a partir de las fotos de la flota (Marcelo, 06/11): el tractor es
+// de cabina adelantada (sin trompa, el parabrisas arranca arriba de la parrilla), el tándem trasero
+// va pegado a la cabina y con rueda doble, y la batea Randon tiene la caja más alta adelante,
+// escalera, guardabarros y el tren de ejes neumático, con sus fuelles entre el eje y el chasis.
+// Mira a la derecha, así que la batea queda a la izquierda.
+// LOS EJES SE RESPETAN: el tractor lleva 1 adelante y el resto atrás; la batea, todos juntos atrás.
 var GRIS_BATEA = "#e9e9ea", GRIS_BORDE = "#cfcfd2", TINTA = "#1b1b1b", VIDRIO = "#dff1fb";
 
-// Ejes del tractor (2 o 3): uno adelante, bajo la trompa, y el tándem detrás de la cabina.
+// Ejes del tractor (2 o 3): uno adelante, bajo la cabina, y el tándem justo detrás, bien junto.
 function ejesTractor(n) {
   n = Math.max(2, Math.min(3, n || 3));
-  var traseros = n - 1, paso = 26, xs = [288];
-  for (var i = 0; i < traseros; i++) xs.push(235 - (traseros - 1) * paso / 2 + i * paso);
+  var traseros = n - 1, paso = 25, xs = [283];
+  for (var i = 0; i < traseros; i++) xs.push(207 - (traseros - 1) * paso / 2 + i * paso);
   return xs;
 }
 
 // Ejes de la batea (2 a 4): todos juntos atrás, que en este dibujo es la izquierda.
 function ejesBatea(n) {
   n = Math.max(2, Math.min(4, n || 3));
-  var paso = 26, xs = [];
-  for (var i = 0; i < n; i++) xs.push(40 + i * paso);
+  var paso = 25, xs = [];
+  for (var i = 0; i < n; i++) xs.push(42 + i * paso);
   return xs;
+}
+
+// El tren de ejes neumático: la viga que une los ejes y un fuelle arriba de cada uno.
+function suspension(xs) {
+  if (!xs.length) return "";
+  var a = xs[0], b = xs[xs.length - 1];
+  var viga = a === b ? "" : '<path d="M' + (a - 4) + ' 112 H' + (b + 4) + '" stroke="' + TINTA + '" stroke-width="3" stroke-linecap="round" opacity="0.8"/>';
+  return viga + xs.map(function (x) {
+    return '<rect x="' + (x - 7) + '" y="100" width="14" height="11" rx="5" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' +
+      '<path d="M' + (x - 5) + ' 104 h10 M' + (x - 5) + ' 107.5 h10" stroke="' + TINTA + '" stroke-width="1.6" opacity="0.5"/>';
+  }).join("");
 }
 
 function camion(clase, caja, tr, ba, nTr, nBa, parte) {
   tr = tr || "TR21"; ba = ba || "BA15";
   var conBatea = parte !== "tractor", conTractor = parte !== "batea";
   var xsTr = conTractor ? ejesTractor(nTr) : [], xsBa = conBatea ? ejesBatea(nBa) : [];
-  var piedras = '<circle cx="60" cy="34" r="15" fill="#9a8a7b"/><circle cx="92" cy="28" r="19" fill="#b3a393"/>' +
-    '<circle cx="128" cy="32" r="16" fill="#8d7d6e"/><circle cx="160" cy="34" r="14" fill="#a89786"/>' +
-    '<circle cx="110" cy="17" r="11" fill="#9a8a7b"/>';
+  var piedras = '<circle cx="58" cy="40" r="14" fill="#9a8a7b"/><circle cx="90" cy="34" r="18" fill="#b3a393"/>' +
+    '<circle cx="126" cy="31" r="16" fill="#8d7d6e"/><circle cx="162" cy="28" r="14" fill="#a89786"/>' +
+    '<circle cx="108" cy="21" r="11" fill="#9a8a7b"/>';
   // Escape vertical detrás de la cabina, con el humo
-  var escape = '<circle class="humo" cx="214" cy="6" r="9" fill="#c9c2cc"/>' +
-    '<circle class="humo b" cx="214" cy="6" r="9" fill="#c9c2cc"/>' +
-    '<rect x="210" y="8" width="8" height="26" rx="3" fill="#fff" stroke="' + TINTA + '" stroke-width="3"/>';
-  // Batea volcadora: caja con el borde reforzado arriba y dos refuerzos verticales
-  var batea = '<polygon points="20,42 208,42 198,98 32,98" fill="' + GRIS_BATEA + '" stroke="' + TINTA + '" stroke-width="5" stroke-linejoin="round"/>' +
-    '<rect x="17" y="36" width="194" height="9" rx="4" fill="' + GRIS_BORDE + '" stroke="' + TINTA + '" stroke-width="3"/>' +
-    '<path d="M56 48 L52 94 M176 48 L172 94" stroke="' + TINTA + '" stroke-width="3" opacity="0.35"/>' +
-    '<text x="114" y="84" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="34" fill="' + TINTA + '">' + esc(ba) + '</text>';
-  // Chasis, patas de apoyo y la base de la batea
-  var x0 = conBatea ? 16 : 206, x1 = conTractor ? 304 : 214;
-  var chasis = '<rect x="' + x0 + '" y="99" width="' + (x1 - x0) + '" height="10" rx="4" fill="#fff" stroke="' + TINTA + '" stroke-width="3"/>' +
-    (conBatea ? '<rect x="170" y="108" width="7" height="15" rx="2" fill="#fff" stroke="' + TINTA + '" stroke-width="3"/>' : '');
-  // Cabina: trompa chata, parabrisas inclinado, ventanilla de la puerta, espejo, faro, parrilla y estribo
-  var cabina = '<path d="M210 32 h74 q12 0 13 13 l3 53 h-90 z" fill="#fff" stroke="' + TINTA + '" stroke-width="3" stroke-linejoin="round"/>' +
-    '<rect x="218" y="40" width="42" height="27" rx="4" fill="' + VIDRIO + '" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<polygon points="268,40 291,40 294,67 268,67" fill="' + VIDRIO + '" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<path d="M264 38 v32" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<path d="M293 50 h6" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<rect x="297" y="41" width="6" height="18" rx="2" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<path d="M282 78 h14 M282 84 h14" stroke="' + TINTA + '" stroke-width="2.5" opacity="0.45"/>' +
-    '<circle cx="292" cy="92" r="5" fill="#eed500" stroke="' + TINTA + '" stroke-width="2"/>' +
-    '<rect x="216" y="98" width="28" height="6" rx="2" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<text x="239" y="90" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="21" fill="' + TINTA + '">' + esc(tr) + '</text>';
-  var ruedas = xsBa.concat(xsTr).map(rueda).join("");
+  var escape = '<circle class="humo" cx="201" cy="4" r="9" fill="#c9c2cc"/>' +
+    '<circle class="humo b" cx="201" cy="4" r="9" fill="#c9c2cc"/>' +
+    '<rect x="197" y="6" width="8" height="30" rx="3" fill="#fff" stroke="' + TINTA + '" stroke-width="3"/>';
+  // Batea volcadora Randon: más alta adelante que atrás, borde reforzado, refuerzos verticales,
+  // la escalera del lado del tractor y el guardabarros sobre el tren de ruedas.
+  var guarda = xsBa.length
+    ? '<path d="M' + (xsBa[0] - 20) + ' 101 q' + ((xsBa[xsBa.length - 1] - xsBa[0]) / 2 + 20) + ' -16 ' +
+      (xsBa[xsBa.length - 1] - xsBa[0] + 40) + ' 0" fill="none" stroke="' + TINTA + '" stroke-width="3" opacity="0.55"/>'
+    : "";
+  var batea = '<polygon points="14,50 204,30 204,96 24,96" fill="' + GRIS_BATEA + '" stroke="' + TINTA + '" stroke-width="5" stroke-linejoin="round"/>' +
+    '<polygon points="13,44 205,24 205,33 13,53" fill="' + GRIS_BORDE + '" stroke="' + TINTA + '" stroke-width="3" stroke-linejoin="round"/>' +
+    '<path d="M62 45 L62 93 M110 40 L110 94 M158 35 L158 95" stroke="' + TINTA + '" stroke-width="3" opacity="0.3"/>' +
+    '<path d="M196 28 v62 M186 28 v62 M187 38 h8 M187 50 h8 M187 62 h8 M187 74 h8" stroke="' + TINTA + '" stroke-width="2.5" opacity="0.55"/>' +
+    '<text x="108" y="80" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="32" fill="' + TINTA + '">' + esc(ba) + '</text>';
+  // Chasis, patas de apoyo, paragolpes trasero y la suspensión neumática
+  var x0 = conBatea ? 12 : 196, x1 = conTractor ? 302 : 212;
+  var chasis = '<rect x="' + x0 + '" y="96" width="' + (x1 - x0) + '" height="9" rx="4" fill="#fff" stroke="' + TINTA + '" stroke-width="3"/>' +
+    (conBatea ? '<rect x="168" y="104" width="7" height="16" rx="2" fill="#fff" stroke="' + TINTA + '" stroke-width="3"/>' +
+                '<rect x="10" y="103" width="9" height="14" rx="3" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' : '');
+  // Cabina adelantada: frente plano, parabrisas grande y recto, ventanilla de la puerta, espejo,
+  // parrilla, paragolpes con los dos faros y el estribo. No tiene trompa.
+  var cabina = '<path d="M206 20 h84 q10 0 10 10 v66 h-94 z" fill="#fff" stroke="' + TINTA + '" stroke-width="3" stroke-linejoin="round"/>' +
+    '<polygon points="252,28 291,26 295,58 252,58" fill="' + VIDRIO + '" stroke="' + TINTA + '" stroke-width="2.5" stroke-linejoin="round"/>' +
+    '<rect x="213" y="28" width="33" height="26" rx="3" fill="' + VIDRIO + '" stroke="' + TINTA + '" stroke-width="2.5"/>' +
+    '<path d="M249 26 v62" stroke="' + TINTA + '" stroke-width="2.5"/>' +
+    '<rect x="236" y="59" width="9" height="4" rx="2" fill="' + TINTA + '"/>' +
+    '<path d="M296 34 h6" stroke="' + TINTA + '" stroke-width="2.5"/>' +
+    '<rect x="301" y="24" width="6" height="19" rx="2" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' +
+    '<rect x="254" y="64" width="42" height="17" rx="3" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' +
+    '<path d="M257 69.5 h36 M257 75.5 h36" stroke="' + TINTA + '" stroke-width="2" opacity="0.45"/>' +
+    '<rect x="250" y="83" width="50" height="13" rx="3" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' +
+    '<circle cx="261" cy="89.5" r="4" fill="#eed500" stroke="' + TINTA + '" stroke-width="2"/>' +
+    '<circle cx="289" cy="89.5" r="4" fill="#eed500" stroke="' + TINTA + '" stroke-width="2"/>' +
+    '<rect x="212" y="90" width="27" height="6" rx="2" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' +
+    '<path d="M267 101 q16 -13 32 0" fill="none" stroke="' + TINTA + '" stroke-width="3" opacity="0.55"/>' +
+    '<text x="227" y="84" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="16" fill="' + TINTA + '">' + esc(tr) + '</text>';
+  // El eje de adelante es rueda simple; los de atrás, duales (dos ruedas por punta).
+  var ruedas = xsBa.map(function (x) { return rueda(x, true); }).join("") +
+    xsTr.map(function (x, i) { return rueda(x, !(conTractor && i === 0)); }).join("");
   return '<svg class="' + clase + '" viewBox="' + caja + '"><g>' +
     (conTractor ? escape : '') + (conBatea ? piedras + batea : '') + chasis +
-    (conTractor ? cabina : '') + ruedas + '</g></svg>';
+    (conTractor ? cabina : '') + (conBatea ? guarda : '') +
+    suspension(xsBa) + suspension(xsTr) + ruedas + '</g></svg>';
 }
 
-function rueda(x) {
-  return '<g class="rueda"><circle cx="' + x + '" cy="118" r="15" fill="#2b1830"/>' +
+// Rueda; si es doble se ve la segunda asomando atrás, como en las fotos.
+function rueda(x, doble) {
+  return '<g class="rueda">' +
+    (doble ? '<circle cx="' + (x + 6) + '" cy="118" r="14" fill="#41304a"/>' : '') +
+    '<circle cx="' + x + '" cy="118" r="15" fill="#2b1830"/>' +
     '<circle cx="' + x + '" cy="118" r="7" fill="#e9e9ea" stroke="#2b1830" stroke-width="2"/>' +
     '<circle cx="' + x + '" cy="118" r="3" fill="#eed500"/></g>';
 }
@@ -252,14 +284,14 @@ function esc(s) { var d = document.createElement("div"); d.textContent = s; retu
 
 // En el ícono chico del paso el número no entra: ahí el camión va solo con las letras.
 function ICONO(nombre) {
-  return nombre === "camion" ? camion("", "0 0 310 136", "TR", "BA", 3, 3) : ICONOS[nombre];
+  return nombre === "camion" ? camion("", "0 0 312 136", "TR", "BA", 3, 3) : ICONOS[nombre];
 }
 
 function armar(e) {
   var div = document.getElementById("escena");
   div.className = e.fondo || "";
   var c = e.camion || [];
-  var dibujo = '<div class="ruta">' + camion("camion", "0 0 310 136", c[0], c[1], c[2], c[3]) +
+  var dibujo = '<div class="ruta">' + camion("camion", "0 0 312 136", c[0], c[1], c[2], c[3]) +
     '<div class="asfalto"></div></div>';
   if (e.tipo === "portada" || e.tipo === "cierre") {
     div.classList.add("portada");
@@ -290,7 +322,7 @@ function fichaHTML(f) {
   var esBatea = f.tipo === "batea" || f.tipo === "baja", n = ejesDeFicha(f);
   var dib = f.tipo === "persona" ? ICONOS.persona.replace('<svg ', '<svg class="dib" ') :
     camion("dib" + (f.tipo === "tractor" ? " solo" : ""),
-      esBatea ? "8 2 212 134" : f.tipo === "tractor" ? "200 2 110 134" : "0 0 310 136",
+      esBatea ? "6 16 206 120" : f.tipo === "tractor" ? "194 0 118 136" : "0 0 312 136",
       interno(f, "tr"), interno(f, "ba") || interno(f, "no"),
       f.tipo === "tractor" ? n : null, esBatea ? n : null,
       esBatea ? "batea" : f.tipo === "tractor" ? "tractor" : "todo");
