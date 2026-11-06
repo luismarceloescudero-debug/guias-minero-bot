@@ -57,7 +57,7 @@ CHOFERES = [
     {"tipo": "paso", "numero": 4, "icono": "ok", "etiqueta": "Paso 4 de 5", "titulo": "Si falta algo, confirmá",
      "texto": "El bot te muestra quién maneja, el camión y el viaje. Si está bien, tocá Sí. Si no, Otro chofer u Otro conjunto.",
      "charla": [{"de": "yo", "txt": "guía a San Martín", "f": 0.12},
-                {"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 La ripiera (Luján) → San Martín",
+                {"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 Ripiera Luján → Planta San Martín\nhttps://maps.google.com/?q=RN7+Lateral+Sur+Km+1002",
                  "botones": [["✅ Sí, es así"], ["👤 Otro chofer", "🚛 Otro conjunto"],
                              ["📍 Otro origen", "📍 Otro destino"]], "f": 0.35},
                 {"de": "yo", "txt": "✅ Sí, es así", "f": 0.8}],
@@ -68,17 +68,19 @@ CHOFERES = [
      "charla": [{"de": "bot", "guia": True, "f": 0.25}],
      "voz": "Paso cinco. ¡Llegó tu guía! Te llega el link y el PDF. Guardalo, y mostralo en el control cuando te lo pidan."},
     {"tipo": "paso", "icono": "lista", "etiqueta": "Nuevo", "titulo": "¿Te cambian el viaje?",
-     "texto": "Tocá Otro origen u Otro destino y elegí la dirección de la lista. No hace falta escribirla.",
-     "charla": [{"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 La ripiera (Luján) → San Martín",
+     "texto": "Tocá Otro origen u Otro destino y elegí la dirección de la lista. No hace falta escribirla: "
+               "el bot te manda el link al mapa.",
+     "charla": [{"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 Ripiera Luján → Planta San Martín",
                  "botones": [["✅ Sí, es así"], ["👤 Otro chofer", "🚛 Otro conjunto"],
                              ["📍 Otro origen", "📍 Otro destino"]], "toca": "📍 Otro destino", "f": 0.15},
                 {"de": "bot", "txt": "¿A qué destino va? Tocá una dirección:",
-                 "botones": [["📍 la ripiera (Luján)", "📍 Godoy Cruz (planta)"],
-                             ["📍 Tunuyán", "📍 San Juan (Chimbas)"]], "toca": "📍 Tunuyán", "f": 0.52},
-                {"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 La ripiera (Luján) → Tunuyán",
+                 "botones": [["📍 Ripiera Luján", "📍 Planta Principal"],
+                             ["📍 Planta Tunuyán", "📍 Planta San Martín"]], "toca": "📍 Planta Tunuyán", "f": 0.52},
+                {"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 Ripiera Luján → Planta Tunuyán\nhttps://maps.google.com/?q=RN40+Km+78",
                  "botones": [["✅ Sí, es así"]], "f": 0.85}],
      "voz": "Y algo nuevo. Si te cambian el viaje, no hace falta escribir nada: tocá Otro origen, u Otro destino, "
-            "y elegí la dirección de la lista. El bot te vuelve a mostrar el viaje para que lo confirmes."},
+            "y elegí la dirección de la lista. El bot te vuelve a mostrar el viaje, con el link al mapa, "
+            "para que lo confirmes."},
     {"tipo": "paso", "icono": "idea", "etiqueta": "Nuevo", "titulo": "¿Querés que el bot cambie algo?",
      "texto": "Escribí /mejora y contá qué querés. Le llega directo a Marcelo.",
      "charla": [{"de": "yo", "txt": "/mejora que me avise cuando sale la guía", "f": 0.45},
@@ -89,9 +91,11 @@ CHOFERES = [
      "voz": "Si el bot tarda, esperá uno o dos minutos, y no lo mandes de nuevo. ¡Buen viaje!"},
 ]
 
-MENU_ADMIN = [("/estado", "Modo, guías de hoy y pedidos pendientes"), ("/flota", "Ver tractores, bateas y choferes"),
+MENU_ADMIN = [("/estado", "Modo, guías de hoy y pedidos pendientes"), ("/flota", "Tractores, bateas y choferes"),
+              ("/direcciones", "Las direcciones, con link al mapa"),
               ("/chofer", "Agregar o corregir chofer"), ("/tractor", "Agregar tractor"),
               ("/batea", "Agregar batea"), ("/conjunto", "Chofer de un tractor"), ("/baja", "Dar de baja una batea"),
+              ("/deshacer", "Deshacer el último cambio"), ("/parejas", "Qué conjuntos registrar"),
               ("/pausa", "Pausar la emisión automática"), ("/seguir", "Reanudar la emisión automática"),
               ("/prueba", "Probar el sistema"), ("/pdf", "Los PDF de hoy que te faltan")]
 
@@ -119,7 +123,7 @@ MARCELO = [
             "a vos te llega el aviso, y tocás Aprobar."},
     {"tipo": "paso", "numero": 2, "icono": "lista", "etiqueta": "Bateas", "titulo": "Batea nueva",
      "texto": "/batea, el número interno y la patente. El bot te pregunta los ejes y vos tocás el botón.",
-     "ficha": {"tipo": "batea", "f": 0.5, "datos": [["ba", "BA23 · AC456EF"]]},
+     "ficha": {"tipo": "batea", "f": 0.5, "datos": [["ba", "BA23 · AC456EF"], ["ej", "3 ejes"]]},
      "charla": [{"de": "yo", "txt": "/batea BA23 AC456EF", "f": 0.2},
                 {"de": "bot", "txt": "¿Cuántos ejes tiene la batea BA23? Tocá uno o escribí el número.",
                  "botones": [["2 ejes", "3 ejes", "4 ejes"]], "toca": "3 ejes", "f": 0.4},
@@ -150,13 +154,15 @@ MARCELO = [
                 {"de": "bot", "txt": "✅ Batea BA09 dada de baja (y sacada de su conjunto). Todo: /flota", "f": 0.5}],
      "voz": "Si vendiste una batea: barra baja, y el número o la patente. Sale de la lista y de su conjunto."},
     {"tipo": "paso", "numero": 6, "icono": "lista", "etiqueta": "Para controlar", "titulo": "Ver toda la flota",
-     "texto": "/flota: cada tractor con sus ejes y su chofer, y abajo las bateas, que van con cualquier tractor.",
-     "charla": [{"de": "yo", "txt": "/flota", "f": 0.2},
+     "texto": "/flota sola te da los números. /flota tractores, bateas, choferes o todo, cada parte.",
+     "charla": [{"de": "yo", "txt": "/flota", "f": 0.15},
+                {"de": "bot", "txt": "Tractores: 4 · Bateas: 3 · Choferes: 7\n"
+                                     "Para verlos: /flota tractores · /flota bateas · /flota choferes · /flota todo", "f": 0.32},
+                {"de": "yo", "txt": "/flota tractores", "f": 0.52},
                 {"de": "bot", "txt": "• TR18 (AA111AA) · 2 ejes (+3 de la batea = 5) · Juan Perez\n"
                                      "• TR21 (AB123CD) · 3 ejes (+3 de la batea = 6) · Pedro Gómez\n"
                                      "• TR40 (AE444EE) · 3 ejes (+3 de la batea = 6) · Juan Perez\n"
-                                     "• VL11 (AD333DD) · 2 ejes, sin batea · Luis Díaz\n"
-                                     "Bateas (van con cualquier tractor): BA14 (AB222BB), BA15 (AC456EF), BA23 (AC457EF)", "f": 0.45}],
+                                     "• VL11 (AD333DD) · 2 ejes, sin batea · Luis Díaz", "f": 0.7}],
      "voz": "Con barra flota ves todo junto: cada tractor, con sus ejes y su chofer. "
             "Y abajo las bateas, que van con cualquier tractor."},
     {"tipo": "paso", "numero": 7, "icono": "guia", "etiqueta": "Nuevo", "titulo": "Los PDF que te faltan",
