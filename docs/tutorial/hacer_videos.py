@@ -78,12 +78,13 @@ CHOFERES = [
 
 MENU_ADMIN = [("/estado", "Modo, guías de hoy y pedidos pendientes"), ("/flota", "Ver tractores, bateas y choferes"),
               ("/chofer", "Agregar o corregir chofer"), ("/tractor", "Agregar tractor"),
-              ("/batea", "Agregar batea"), ("/conjunto", "Cambiar conjunto"), ("/baja", "Dar de baja una batea"),
-              ("/pausa", "Pausar la emisión automática"), ("/prueba", "Probar el sistema"),
-              ("/pdf", "Los PDF de hoy que te faltan")]
+              ("/batea", "Agregar batea"), ("/conjunto", "Chofer de un tractor"), ("/baja", "Dar de baja una batea"),
+              ("/pausa", "Pausar la emisión automática"), ("/seguir", "Reanudar la emisión automática"),
+              ("/prueba", "Probar el sistema"), ("/pdf", "Los PDF de hoy que te faltan")]
 
 # "ficha": cómo queda el camión después del comando (aparece en f). datos: [clase, texto]
 # clases: tr (tractor), ba (batea), ej (ejes), ch (chofer), no (dado de baja).
+# Sin parejas fijas (PR #33): la batea se dice en cada pedido, así que el tractor y la batea se cargan por separado.
 MARCELO = [
     {"tipo": "portada", "fondo": "amarillo", "chip": "Hormiserv · para Marcelo", "titulo": "Tu panel de control",
      "texto": "Sumá choferes, camiones y bateas escribiéndole al bot. Por privado, en tu chat con él.",
@@ -104,26 +105,28 @@ MARCELO = [
      "voz": "Para sumar un chofer: barra chofer, el DNI, y el nombre. Después él manda su alta, "
             "a vos te llega el aviso, y tocás Aprobar."},
     {"tipo": "paso", "numero": 2, "icono": "lista", "etiqueta": "Bateas", "titulo": "Batea nueva",
-     "texto": "/batea, el número interno y la patente.",
+     "texto": "/batea, el número interno y la patente. Si no tiene 3 ejes, sumá «2 ejes».",
      "ficha": {"tipo": "batea", "f": 0.5, "datos": [["ba", "BA23 · AC456EF"]]},
      "charla": [{"de": "yo", "txt": "/batea BA23 AC456EF", "f": 0.25},
-                {"de": "bot", "txt": "✅ Batea BA23 (AC456EF) cargada.\nPara que salga como propio en la guía, cargala también en Mis Camiones del sistema.", "f": 0.5}],
+                {"de": "bot", "txt": "✅ Batea BA23 (AC456EF) cargada, 3 ejes.\nPara que salga como propio en la guía, cargalo también en Mis Camiones del sistema (si no, sale como terceros). Todo: /flota", "f": 0.5}],
      "voz": "Una batea nueva: barra batea, el número interno, y la patente. "
-            "Para que la guía salga como propia, cargala también en Mis Camiones del sistema."},
-    {"tipo": "paso", "numero": 3, "icono": "camion", "etiqueta": "Tractores", "titulo": "Tractor nuevo, todo junto",
-     "texto": "/tractor, número, patente y ejes. En el mismo mensaje, si querés: la batea y el chofer.",
-     "ficha": {"tipo": "camion", "f": 0.62, "datos": [["tr", "TR40"], ["ba", "BA23"], ["ej", "6 ejes"], ["ch", "Juan Perez"]]},
-     "charla": [{"de": "yo", "txt": "/tractor TR40 AB123CD 6 BA23 Perez", "f": 0.22},
-                {"de": "bot", "txt": "✅ Tractor agregado: TR40 (AB123CD) + BA23 (AC456EF) · 6 ejes · Juan Perez", "f": 0.55}],
-     "voz": "Un tractor nuevo: barra tractor, el número, la patente, y los ejes. Y en el mismo mensaje, si querés, "
-            "la batea y el chofer. Abajo ves cómo queda el conjunto."},
-    {"tipo": "paso", "numero": 4, "icono": "ok", "etiqueta": "Conjuntos", "titulo": "Cambiar de batea o de chofer",
-     "texto": "/conjunto, el tractor, la batea nueva, los ejes del conjunto entero y el chofer.",
-     "ficha": {"tipo": "camion", "f": 0.62, "datos": [["tr", "TR18"], ["ba", "BA14"], ["ej", "5 ejes"], ["ch", "Juan Perez"]]},
-     "charla": [{"de": "yo", "txt": "/conjunto TR18 BA14 5 ejes Perez", "f": 0.25},
-                {"de": "bot", "txt": "✅ Conjunto: TR18 (AA111AA) + BA14 (AB222BB) · 5 ejes · Juan Perez", "f": 0.55}],
-     "voz": "Si un tractor cambia de batea, o de chofer: barra conjunto, el tractor, la batea nueva, "
-            "los ejes del conjunto entero, y el chofer. Fijate en la respuesta que los ejes estén bien: con eso se calculan los pesos."},
+            "Para que la guía salga como propia, cargala también en Mis Camiones del sistema. Si no, sale como terceros."},
+    {"tipo": "paso", "numero": 3, "icono": "camion", "etiqueta": "Tractores", "titulo": "Tractor nuevo",
+     "texto": "/tractor, número, patente y ejes del tractor solo (2 o 3). Si querés, también su chofer. La batea no va acá.",
+     "ficha": {"tipo": "tractor", "f": 0.62, "datos": [["tr", "TR40"], ["ej", "3 ejes"], ["ch", "Juan Perez"]]},
+     "charla": [{"de": "yo", "txt": "/tractor TR40 AB123CD 3 Perez", "f": 0.22},
+                {"de": "bot", "txt": "✅ Tractor agregado: TR40 (AB123CD) · 3 ejes (+3 de la batea = 6) · Juan Perez\n"
+                                     "Para que salga como propio en la guía, cargalo también en Mis Camiones del sistema (si no, sale como terceros). Todo: /flota", "f": 0.55}],
+     "voz": "Un tractor nuevo: barra tractor, el número, la patente, y los ejes del tractor solo, dos o tres. "
+            "Y si querés, también su chofer. La batea no se carga acá: se dice en cada pedido."},
+    {"tipo": "paso", "numero": 4, "icono": "ok", "etiqueta": "Choferes", "titulo": "Cambiar el chofer de un tractor",
+     "texto": "/conjunto, el tractor y su chofer habitual. La batea ya no queda fija: el chofer la dice en cada pedido.",
+     "ficha": {"tipo": "tractor", "f": 0.62, "datos": [["tr", "TR18"], ["ej", "2 ejes"], ["ch", "Juan Perez"]]},
+     "charla": [{"de": "yo", "txt": "/conjunto TR18 Perez", "f": 0.25},
+                {"de": "bot", "txt": "✅ Chofer del tractor: TR18 (AA111AA) · 2 ejes (+3 de la batea = 5) · Juan Perez\n"
+                                     "Para que salga como propio en la guía, cargalo también en Mis Camiones del sistema (si no, sale como terceros). Todo: /flota", "f": 0.55}],
+     "voz": "Si un tractor cambia de chofer habitual: barra conjunto, el tractor, y el chofer. "
+            "Las bateas ya no quedan fijas con un tractor: el chofer dice la batea en cada pedido."},
     {"tipo": "paso", "numero": 5, "icono": "lista", "etiqueta": "Bateas", "titulo": "Batea vendida",
      "texto": "/baja y la batea (o su patente). Sale de la lista y de su conjunto.",
      "ficha": {"tipo": "baja", "f": 0.55, "datos": [["no", "BA09 · AE555EE"]]},
@@ -131,13 +134,15 @@ MARCELO = [
                 {"de": "bot", "txt": "✅ Batea BA09 dada de baja (y sacada de su conjunto). Todo: /flota", "f": 0.5}],
      "voz": "Si vendiste una batea: barra baja, y el número o la patente. Sale de la lista y de su conjunto."},
     {"tipo": "paso", "numero": 6, "icono": "lista", "etiqueta": "Para controlar", "titulo": "Ver toda la flota",
-     "texto": "/flota: cada tractor con su batea, sus ejes y su chofer.",
+     "texto": "/flota: cada tractor con sus ejes y su chofer, y abajo las bateas, que van con cualquier tractor.",
      "charla": [{"de": "yo", "txt": "/flota", "f": 0.2},
-                {"de": "bot", "txt": "• TR18 (AA111AA) + BA14 (AB222BB) · 5 ejes · Juan Perez\n"
-                                     "• TR21 (AB123CD) + BA15 (AC456EF) · 6 ejes · Pedro Gómez\n"
-                                     "• TR40 (AB123CD) + BA23 (AC456EF) · 6 ejes · Juan Perez\n"
-                                     "• VL11 (AD333DD) + sin batea · 2 ejes · Luis Díaz", "f": 0.45}],
-     "voz": "Con barra flota ves todo junto: cada tractor, con su batea, sus ejes, y su chofer."},
+                {"de": "bot", "txt": "• TR18 (AA111AA) · 2 ejes (+3 de la batea = 5) · Juan Perez\n"
+                                     "• TR21 (AB123CD) · 3 ejes (+3 de la batea = 6) · Pedro Gómez\n"
+                                     "• TR40 (AE444EE) · 3 ejes (+3 de la batea = 6) · Juan Perez\n"
+                                     "• VL11 (AD333DD) · 2 ejes, sin batea · Luis Díaz\n"
+                                     "Bateas (van con cualquier tractor): BA14 (AB222BB), BA15 (AC456EF), BA23 (AC457EF)", "f": 0.45}],
+     "voz": "Con barra flota ves todo junto: cada tractor, con sus ejes y su chofer. "
+            "Y abajo las bateas, que van con cualquier tractor."},
     {"tipo": "paso", "numero": 7, "icono": "guia", "etiqueta": "Nuevo", "titulo": "Los PDF que te faltan",
      "texto": "/pdf solo: te manda los PDF de las guías de hoy que no te llegaron. Sin copiar números.",
      "charla": [{"de": "yo", "txt": "/pdf", "f": 0.3},
