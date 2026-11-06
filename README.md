@@ -106,9 +106,9 @@ Iniciar en el bot nuevo.
   pedido es otra, la guía sale como **terceros** (contratado) con las patentes a mano.
 - **Propios** (vos, por privado): `/flota` muestra tractores (ejes y chofer) y bateas; `/chofer 33765886 SANTIAGO MUÑOZ`
   agrega o corrige un chofer (si un `/alta` falla, el bot te avisa con el DNI que escribió); `/conjunto TR18 Torres`
-  cambia el chofer habitual de un tractor; `/batea BA23 AB123CD` agrega una batea (de 3 ejes; si tiene otros:
-  `/batea BA23 AB123CD 2 ejes`); `/baja BA14` (o la patente) da de baja una batea vendida; `/tractor TR40 AB123CD 3`
-  agrega un tractor (3 = sus ejes) y `/tractor TR40 AB123CD 3 Torres` lo agrega con su chofer (si el chofer no
+  cambia el chofer habitual de un tractor; `/batea BA23 AB123CD` agrega una batea; `/baja BA14`
+  (o la patente) da de baja una batea vendida; `/tractor TR40 AB123CD 3` agrega un tractor (3 = sus ejes) y
+  `/tractor TR40 AB123CD 3 Torres` lo agrega con su chofer (si el chofer no
   está en la lista, no guarda nada). Cada comando contesta **una línea** con lo que quedó (ej. `✅ Tractor
   agregado: TR40 (AB123CD) · 3 ejes (+3 de la batea = 6) · Torres`). Se guardan en el estado del bot, encima
   de `datos/flota.json`. No tocan Mis Camiones del sistema.
@@ -178,7 +178,11 @@ tara, el neto y el bruto. Pesos correctos para minería (Marcelo 05/11); todas l
 
 - En `datos/flota.json`, `ejes` y `batea` de cada tractor son el total con su batea de antes: el bot resta
   los de esa batea para saber los del tractor (o usa `ejes_tractor` si está) y después olvida la batea.
-  Las bateas tienen 3 ejes salvo las que figuran en `ejes_bateas` (se cargan con `/batea BA23 AB123CD 2 ejes`).
+  Las bateas guardan sus ejes en `ejes_bateas`.
+- **Los ejes nunca se asumen.** Si `/batea` o `/tractor` no los traen, el bot los pregunta con botones
+  (2, 3 o 4 para una batea; 2 o 3 para un tractor) y no guarda nada hasta tenerlos: de los ejes salen la
+  tara, el neto y el bruto de la guía, así que una batea de 2 cargada como de 3 da mal toda la guía.
+  Se contesta tocando el botón o escribiendo el número.
 - `/tractor TR40 AB123CD 2` (2 o 3) son los ejes del tractor; con 4 o más (`/tractor TR40 AB123CD 6`) es el
   total con una batea de 3.
 

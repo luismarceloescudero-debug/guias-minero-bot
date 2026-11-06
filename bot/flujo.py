@@ -20,7 +20,7 @@ AYUDA_ALTA = ("Para darte de alta:\n"
 AYUDA_MEJORA = "¿Querés que el bot haga algo distinto? Mandá /mejora y contalo, ej: /mejora que me avise cuando sale la guía"
 AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, ej. /prueba guía a Tunuyán TR32 Martinez, emite una guía REAL al instante)\n"
                "Propios: /flota · /chofer 33765886 SANTIAGO MUÑOZ · /conjunto TR18 Torres (chofer del tractor) · "
-               "/batea BA23 AB123CD · /baja BA14 · "
+               "/batea BA23 AB123CD (te pregunto los ejes) · /baja BA14 · "
                "/tractor TR40 AB123CD 3 (ejes del tractor; y si querés, el chofer: /tractor TR40 AB123CD 3 Torres)\n"
                "Pedidos de cambios al bot: /mejora y el texto (lo puede mandar cualquiera dado de alta; "
                "te llega a vos y queda anotado en GitHub).\n"
@@ -37,7 +37,7 @@ MENU_ADMIN = MENU_TODOS + [("estado", "Modo, guías de hoy y pedidos pendientes"
                            ("flota", "Ver tractores, bateas y choferes"),
                            ("chofer", "Agregar o corregir chofer: /chofer DNI NOMBRE APELLIDO"),
                            ("tractor", "Agregar tractor: /tractor TR40 AB123CD 3 Torres"),
-                           ("batea", "Agregar batea: /batea BA23 AB123CD"),
+                           ("batea", "Agregar batea: /batea BA23 AB123CD (te pregunto los ejes)"),
                            ("conjunto", "Chofer de un tractor: /conjunto TR18 Torres"),
                            ("baja", "Dar de baja una batea: /baja BA14"),
                            ("pausa", "Pausar la emisión automática"),
@@ -56,7 +56,7 @@ class Estado:
         self.ruta = Path(ruta)
         self.d = {"offset": 0, "pausa": False, "choferes": {}, "altas": {}, "pedidos": {},
                   "canteras": {}, "altas_cantera": {}, "grupos": [], "emitidas": {"fecha": "", "n": 0},
-                  "flota_cambios": []}
+                  "flota_cambios": [], "flota_pend": {}}
         if self.ruta.exists():
             self.d.update(json.loads(self.ruta.read_text(encoding="utf-8")))
 
@@ -139,6 +139,10 @@ class Bot:
             return  # grupo no autorizado por Marcelo: no se lee
         if texto.startswith("/"):
             return self._comando(uid, chat, texto, m, privado)
+        if uid == self.admin and self.estado.d["flota_pend"].get(str(chat)):
+            n = re.fullmatch(r"([1-4])(\s*ejes?)?", texto.strip(), re.I)
+            if n:
+                return self._ejes_pendientes(chat, int(n.group(1)))
 
         dni = self.estado.d["choferes"].get(str(uid))
         if not dni:
@@ -288,12 +292,13 @@ class Bot:
             cambio = {"op": "conjunto", "tr": tr, "dni": dni}
         elif cmd == "/batea":
             if not ba or not patente:
-                return self.tg.enviar(chat, "Decime el interno y la patente, ej: /batea BA23 AB123CD "
-                                      "(si no tiene 3 ejes: /batea BA23 AB123CD 2 ejes)")
+                return self.tg.enviar(chat, "Decime el interno y la patente, ej: /batea BA23 AB123CD. "
+                                      "Después te pregunto los ejes (o ponelos ya: /batea BA23 AB123CD 2 ejes)")
             cambio = {"op": "batea", "ba": ba, "dominio": patente}
             ejes = re.search(r"\b([1-4])\s*EJES?\b", t)
-            if ejes:
-                cambio["ejes"] = int(ejes.group(1))
+            if not ejes:  # no se asume: una batea de 2 ejes cargada como de 3 da mal el peso de toda la guia
+                return self._preguntar_ejes(chat, cambio, f"¿Cuántos ejes tiene la batea {ba}?", (2, 3, 4))
+            cambio["ejes"] = int(ejes.group(1))
         elif cmd == "/baja":
             if patente and not ba:
                 ba = next((k for k, v in f["bateas"].items() if v == patente), None)
@@ -309,10 +314,12 @@ class Bot:
         else:  # /tractor TR40 AB123CD 6 [BA23] [chofer por nombre, apellido o DNI]
             sin_patentes = re.sub(r"[A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{3}", " ", sin_internos)
             ejes = re.search(r"\b([2-9])\b", sin_patentes)
-            if not tr or not patente or not ejes:
-                return self.tg.enviar(chat, "Decime interno, patente y ejes del tractor (2 o 3), ej: /tractor TR40 AB123CD 3 "
+            if not tr or not patente:
+                return self.tg.enviar(chat, "Decime el interno y la patente, ej: /tractor TR40 AB123CD 3 "
                                       "(y si querés, el chofer: /tractor TR40 AB123CD 3 Torres)")
-            cambio = {"op": "tractor", "tr": tr, "dominio": patente, "ejes": int(ejes.group(1))}
+            cambio = {"op": "tractor", "tr": tr, "dominio": patente}
+            if ejes:
+                cambio["ejes"] = int(ejes.group(1))
             if ba:
                 if ba not in f["bateas"]:
                     return self.tg.enviar(chat, f"No conozco la batea {ba}. Cargala antes con /batea {ba} AB123CD")
@@ -327,11 +334,34 @@ class Bot:
                                       "Agregalo antes con /chofer DNI NOMBRE APELLIDO")
             if dni:
                 cambio["dni"] = dni
+            if "ejes" not in cambio:
+                return self._preguntar_ejes(chat, cambio, f"¿Cuántos ejes tiene el tractor {tr}, sin la batea?", (2, 3))
         nuevo = cmd == "/tractor" and tr not in f["tractores"]
+        return self._guardar_cambio(chat, cmd, cambio, nuevo)
+
+    def _guardar_cambio(self, chat, cmd, cambio, nuevo):
         cambio["cuando"] = datetime.now(G.ART).isoformat(timespec="minutes")
         self.estado.d["flota_cambios"].append(cambio)
         self.flota = aplicar_cambios(self.flota_base, self.estado.d["flota_cambios"])
+        self.estado.guardar()
         return self.tg.enviar(chat, self._confirmacion(cmd, cambio, nuevo))
+
+    def _preguntar_ejes(self, chat, cambio, pregunta, opciones):
+        """Los ejes no se adivinan: de ellos salen la tara, el neto y el bruto de la guía."""
+        self.estado.d["flota_pend"][str(chat)] = cambio
+        self.estado.guardar()
+        return self.tg.enviar(chat, f"{pregunta} Tocá uno o escribí el número.",
+                              botones=[[(f"{n} ejes", f"ejes:{n}") for n in opciones]])
+
+    def _ejes_pendientes(self, chat, n):
+        """Completa con los ejes el /batea o /tractor que quedó esperando."""
+        cambio = self.estado.d["flota_pend"].pop(str(chat), None)
+        if not cambio:
+            return None
+        cambio["ejes"] = n
+        cmd = "/batea" if cambio["op"] == "batea" else "/tractor"
+        nuevo = cmd == "/tractor" and cambio["tr"] not in self.flota["tractores"]
+        return self._guardar_cambio(chat, cmd, cambio, nuevo)
 
     def _confirmacion(self, cmd, c, nuevo):
         """Una línea con lo que quedó (la flota entera se ve con /flota)."""
@@ -570,6 +600,13 @@ class Bot:
             if msg:
                 self.tg.quitar_botones(msg["chat"]["id"], msg["message_id"])
 
+        if accion == "ejes":
+            if uid != self.admin:
+                return self.tg.responder_boton(q["id"], "Solo Marcelo carga la flota.")
+            listo()
+            if self._ejes_pendientes(msg.get("chat", {}).get("id", uid), int(clave)) is None:
+                self.tg.enviar(uid, "Ese pedido de ejes ya se resolvió. Volvé a mandar /batea o /tractor.")
+            return
         if accion in ("alta_ok", "alta_no", "cant_ok", "cant_no"):
             if uid != self.admin:
                 return self.tg.responder_boton(q["id"], "Solo Marcelo puede aprobar.")
