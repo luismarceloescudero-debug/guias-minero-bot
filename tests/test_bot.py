@@ -1008,6 +1008,57 @@ class TestResumenYDespertador(unittest.TestCase):
         self.pedir(CHOFER, "guia a tunuyan TR21 BA15")
         self.assertFalse(self.bot.resumen_diario(desde_hora=24))
 
+    def pedido_de(self, cuando, estado="emitida", nombre="CHOFER TARDE", destino="tunuyan"):
+        clave = f"x{len(self.estado.d['pedidos'])}"
+        self.estado.d["pedidos"][clave] = {"clave": clave, "creado": cuando.isoformat(), "estado": estado,
+                                           "nombre": nombre, "destino": destino, "texto": "guia a tunuyan",
+                                           "chat": CHOFER, "msg": 1}
+        return self.estado.d["pedidos"][clave]
+
+    def test_el_resumen_cierra_el_dia_anterior_si_terminaron_tarde(self):
+        """A veces terminan despues de las 19 y esas guias no entraban en ningun resumen (Marcelo)."""
+        ayer = datetime.now(G.ART) - timedelta(days=1)
+        self.pedido_de(ayer.replace(hour=21, minute=30))
+        self.pedido_de(datetime.now(G.ART).replace(hour=9), nombre="CHOFER DE HOY")
+        self.assertTrue(self.bot.resumen_diario(desde_hora=0))
+        t = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("Resumen del", t)
+        self.assertIn("Chofer De Hoy", t)
+        self.assertIn(f"Cierre del {ayer.strftime('%d/%m')}", t)
+        self.assertIn("Chofer Tarde", t)
+
+    def a_las_20(self, hacer):
+        """Corre `hacer` como si fueran las 20 de hoy, para no depender de la hora del test."""
+        momento = datetime.now(G.ART).replace(hour=20, minute=0, second=0, microsecond=0)
+
+        class Reloj(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return momento
+        import bot.flujo as F
+        real = F.datetime
+        F.datetime = Reloj
+        try:
+            return hacer()
+        finally:
+            F.datetime = real
+
+    def test_un_dia_de_ayer_ya_contado_no_se_repite(self):
+        ayer = datetime.now(G.ART) - timedelta(days=1)
+        self.pedido_de(ayer.replace(hour=10))          # temprano y cerrado: ya salio en el resumen de ayer
+        self.pedido_de(datetime.now(G.ART).replace(hour=9), nombre="CHOFER DE HOY")
+        self.assertTrue(self.a_las_20(self.bot.resumen_diario))
+        self.assertNotIn("Cierre del", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_algo_de_ayer_sin_cerrar_vuelve_a_aparecer(self):
+        self.pedido_de((datetime.now(G.ART) - timedelta(days=1)).replace(hour=10),
+                       estado="revisar", nombre="CHOFER COLGADO")
+        self.assertTrue(self.a_las_20(self.bot.resumen_diario))
+        t = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("Cierre del", t)
+        self.assertIn("Chofer Colgado", t)
+        self.assertNotIn("Resumen del", t)   # hoy no paso nada: solo el cierre de ayer
+
     def test_la_primera_corrida_solo_anota_la_hora(self):
         self.assertFalse(self.bot.revisar_despertador())
         self.assertTrue(self.estado.d["ultima_corrida"])

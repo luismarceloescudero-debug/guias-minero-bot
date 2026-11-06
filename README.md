@@ -151,6 +151,10 @@ Iniciar en el bot nuevo.
 - **Resumen del día**, de las 19 en adelante, una sola vez: guías emitidas (con chofer, destino y hora),
   las que quedaron sin salir con el motivo, las que esperan respuesta y si la emisión está en pausa. Los
   días sin movimiento no manda nada.
+- **Cierre del día anterior**, en el mismo mensaje. A veces terminan más tarde que las 19 y esas guías no
+  entraban en ningún resumen. El cierre sale solo si ese día vale la pena volver a contarlo: entró algo
+  **después** de las 19 (no lo vio nadie) o quedó algo sin cerrar. Si ayer terminó tranquilo y temprano,
+  no se repite.
 - **Si el bot estuvo mucho sin correr.** El despertador de Cloudflare lo arranca cada minuto; si entre dos
   corridas pasan más de 25 minutos en horario de trabajo (lunes a sábado, 7 a 20), te avisa cuántos
   minutos estuvo caído. El que lo nota es el cron de respaldo de GitHub, que corre una vez por hora. Los
