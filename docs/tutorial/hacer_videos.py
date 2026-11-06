@@ -198,67 +198,83 @@ def duracion(archivo):
     return float(out.strip())
 
 
-def hacer(nombre, guion, salida, page):
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp = Path(tmp)
-        escenas, audios, inicio = [], [], 0.0
-        for i, e in enumerate(guion):
-            mp3 = tmp / f"voz{i}.mp3"
-            narrar(e["voz"], mp3)
-            voz = duracion(mp3)
-            en = lambda f: round(PRE + f * voz, 3)  # noqa: E731 - fracción de la narración a segundos
-            e = {k: v for k, v in e.items() if k != "voz"}
-            e["dur"] = PRE + voz + POS
-            e["charla"] = [dict({k: v for k, v in m.items() if k != "f"}, t=en(m["f"])) for m in e.get("charla", [])]
-            if "menu" in e:
-                e["menu"] = {"t": en(e["menu"]["f"]), "items": e["menu"]["items"]}
-            if "buscar" in e:
-                b = e["buscar"]
-                e["buscar"] = {"texto": b["texto"], "desde": en(b["desde"]), "toca": en(b["toca"]), "hasta": en(b["hasta"])}
-            if "ficha" in e:
-                e["ficha"] = {"tipo": e["ficha"]["tipo"], "datos": e["ficha"]["datos"], "t": en(e["ficha"]["f"])}
-            if "bloques" in e:
-                e["bloques"] = [[a, b, en(f)] for a, b, f in e["bloques"]]
-                e["ejemplo_t"] = en(e.pop("ejemplo_f"))
-            escenas.append(e)
-            audios.append((mp3, inicio + PRE))
-            inicio += e["dur"]
-        total = page.evaluate(f"cargar({json.dumps(escenas, ensure_ascii=False)})")
-        cmd = ["ffmpeg", "-y", "-v", "error", "-f", "image2pipe", "-framerate", str(FPS), "-c:v", "mjpeg", "-i", "-"]
-        for mp3, _ in audios:
-            cmd += ["-i", str(mp3)]
-        filtros = "".join(f"[{k + 1}:a]adelay={int(t * 1000)}:all=1[a{k}];" for k, (_, t) in enumerate(audios))
-        filtros += "".join(f"[a{k}]" for k in range(len(audios))) + f"amix=inputs={len(audios)}:normalize=0[a]"
-        cmd += ["-filter_complex", filtros, "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                "-preset", "medium", "-crf", "21", "-c:a", "aac", "-b:a", "128k", "-t", f"{total:.2f}",
-                "-movflags", "+faststart", str(salida)]
-        ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-        cuadros = int(total * FPS)
-        for n in range(cuadros):
-            page.evaluate(f"pintar({n / FPS})")
-            ff.stdin.write(page.screenshot(type="jpeg", quality=92))
-            if n % (FPS * 10) == 0:
-                print(f"  {nombre}: {n // FPS} s de {total:.0f} s", flush=True)
-        ff.stdin.close()
-        if ff.wait():
-            raise SystemExit("ffmpeg falló")
-    print(f"Listo: {salida} ({total:.1f} s)")
+def escenas_y_voces(guion, tmp):
+    """Narra cada escena y pasa las fracciones del guion a segundos reales."""
+    escenas, audios, inicio = [], [], 0.0
+    for i, e in enumerate(guion):
+        mp3 = tmp / f"voz{i}.mp3"
+        narrar(e["voz"], mp3)
+        voz = duracion(mp3)
+        en = lambda f: round(PRE + f * voz, 3)  # noqa: E731 - fracción de la narración a segundos
+        e = {k: v for k, v in e.items() if k != "voz"}
+        e["dur"] = PRE + voz + POS
+        e["charla"] = [dict({k: v for k, v in m.items() if k != "f"}, t=en(m["f"])) for m in e.get("charla", [])]
+        if "menu" in e:
+            e["menu"] = {"t": en(e["menu"]["f"]), "items": e["menu"]["items"]}
+        if "buscar" in e:
+            b = e["buscar"]
+            e["buscar"] = {"texto": b["texto"], "desde": en(b["desde"]), "toca": en(b["toca"]), "hasta": en(b["hasta"])}
+        if "ficha" in e:
+            e["ficha"] = {"tipo": e["ficha"]["tipo"], "datos": e["ficha"]["datos"], "t": en(e["ficha"]["f"])}
+        if "bloques" in e:
+            e["bloques"] = [[a, b, en(f)] for a, b, f in e["bloques"]]
+            e["ejemplo_t"] = en(e.pop("ejemplo_f"))
+        escenas.append(e)
+        audios.append((mp3, inicio + PRE))
+        inicio += e["dur"]
+    return escenas, audios
 
 
-def main():
+def capturar(nombre, escenas, cuadros):
+    """Los cuadros van a disco, y recién después se llama a ffmpeg: Chromium y x264 juntos no entran
+    en la memoria de una máquina chica, y el encoder se cae a mitad del video."""
     from playwright.sync_api import sync_playwright
-    carpeta = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
-    carpeta.mkdir(parents=True, exist_ok=True)
-    cuales = sys.argv[2:] or list(VIDEOS)
+    cuadros.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
         nav = p.chromium.launch()
         page = nav.new_page(viewport={"width": 540, "height": 960}, device_scale_factor=2)
         page.goto((AQUI / "escenario.html").as_uri())
         page.evaluate("document.fonts.ready")
         page.wait_for_timeout(800)
-        for nombre in cuales:
-            hacer(nombre, VIDEOS[nombre], carpeta / f"tutorial-{nombre}.mp4", page)
+        total = page.evaluate(f"cargar({json.dumps(escenas, ensure_ascii=False)})")
+        for n in range(int(total * FPS)):
+            page.evaluate(f"pintar({n / FPS})")
+            (cuadros / f"{n:05d}.jpg").write_bytes(page.screenshot(type="jpeg", quality=92))
+            if n % (FPS * 20) == 0:
+                print(f"  {nombre}: cuadro {n // FPS} s de {total:.0f} s", flush=True)
         nav.close()
+    return total
+
+
+def codificar(cuadros, audios, total, salida):
+    """Une los cuadros con las voces. -threads 2: cada hilo de x264 se guarda sus propios cuadros de
+    1080x1920 en memoria, y con un hilo por núcleo la máquina se queda sin RAM."""
+    cmd = ["ffmpeg", "-y", "-v", "error", "-framerate", str(FPS), "-i", str(cuadros / "%05d.jpg")]
+    for mp3, _ in audios:
+        cmd += ["-i", str(mp3)]
+    filtros = "".join(f"[{k + 1}:a]adelay={int(t * 1000)}:all=1[a{k}];" for k, (_, t) in enumerate(audios))
+    filtros += "".join(f"[a{k}]" for k in range(len(audios))) + f"amix=inputs={len(audios)}:normalize=0[a]"
+    cmd += ["-filter_complex", filtros, "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-threads", "2", "-preset", "veryfast", "-crf", "21", "-c:a", "aac", "-b:a", "128k",
+            "-t", f"{total:.2f}", "-movflags", "+faststart", str(salida)]
+    if subprocess.run(cmd).returncode:
+        raise SystemExit("ffmpeg falló")
+
+
+def hacer(nombre, guion, salida):
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        escenas, audios = escenas_y_voces(guion, tmp)
+        total = capturar(nombre, escenas, tmp / "cuadros")
+        codificar(tmp / "cuadros", audios, total, salida)
+    print(f"Listo: {salida} ({total:.1f} s)")
+
+
+def main():
+    carpeta = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
+    carpeta.mkdir(parents=True, exist_ok=True)
+    for nombre in sys.argv[2:] or list(VIDEOS):
+        hacer(nombre, VIDEOS[nombre], carpeta / f"tutorial-{nombre}.mp4")
 
 
 if __name__ == "__main__":

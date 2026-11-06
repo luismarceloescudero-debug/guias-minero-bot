@@ -221,6 +221,9 @@ adelantada (sin trompa), tándem trasero pegado a la cabina y con rueda doble, b
 alta adelante, con escalera, guardabarros y el tren de ejes neumático (los fuelles entre el eje y
 el chasis). La cantidad de ejes del tractor y de la batea se respeta en cada escena.
 Necesita `ffmpeg` e internet (letras de Google Fonts y la voz `es-AR-TomasNeural`). Los MP4 no se suben al repo.
+El render va en dos tiempos: primero los cuadros a disco con el navegador, y recién después ffmpeg
+con el navegador ya cerrado. Con los dos abiertos a la vez una máquina de 8 GB se queda sin memoria
+y x264 se cae a mitad del video.
 
 ## Ejes y pesos
 
