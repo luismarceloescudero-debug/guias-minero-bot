@@ -66,6 +66,23 @@ class Estado:
         tmp.write_text(json.dumps(self.d, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(self.ruta)
 
+    def podar(self, dias=60):
+        """Los pedidos viejos se borran: el estado entero viaja a la rama `estado` en cada corrida y, sin
+        esto, crece para siempre. Se conserva el último pedido emitido de cada tractor (lo usa la
+        sugerencia de batea)."""
+        corte = (datetime.now(G.ART) - timedelta(days=dias)).isoformat()
+        ultimos = {}
+        for k, p in self.d["pedidos"].items():
+            if p.get("estado") == "emitida" and p.get("tractor"):
+                viejo = ultimos.get(p["tractor"])
+                if not viejo or p["creado"] > self.d["pedidos"][viejo]["creado"]:
+                    ultimos[p["tractor"]] = k
+        guardar = set(ultimos.values())
+        quedan = {k: p for k, p in self.d["pedidos"].items() if p["creado"] >= corte or k in guardar}
+        borrados = len(self.d["pedidos"]) - len(quedan)
+        self.d["pedidos"] = quedan
+        return borrados
+
     def emitidas_hoy(self):
         e = self.d["emitidas"]
         return e["n"] if e["fecha"] == hoy_art() else 0
@@ -503,6 +520,9 @@ class Bot:
         if not texto:
             return self.tg.enviar(chat, "Contame qué querés cambiar después de /mejora, ej: "
                                   "/mejora que me avise cuando sale la guía", m["message_id"])
+        if not self._permitir(uid, "mejora", 10):
+            return self.tg.enviar(chat, "Por hoy ya mandaste varios pedidos de cambio. Seguí mañana, "
+                                  "o escribile directo a Marcelo.", m["message_id"])
         palabras = texto.split()
         titulo = " ".join(palabras[:8]) + ("…" if len(palabras) > 8 else "")
         if len(titulo) > 80:
@@ -522,6 +542,15 @@ class Bot:
             return self.tg.enviar(chat, f"✅ Mejora registrada. {anotado}", m["message_id"])
         self.tg.enviar(self.admin, f"💡 Pedido de mejora de {quien}:\n«{texto}»\n{anotado}")
         return self.tg.enviar(chat, "Recibido, se lo pasé a Marcelo.", m["message_id"])
+
+    def _permitir(self, uid, que, por_dia):
+        """Tope por persona y por día: ni avisos de alta ni issues de /mejora sin límite."""
+        topes = self.estado.d.setdefault("topes", {})
+        clave = f"{que}:{uid}"
+        usado = topes.get(clave) or {}
+        n = usado["n"] + 1 if usado.get("fecha") == hoy_art() else 1
+        topes[clave] = {"fecha": hoy_art(), "n": n}
+        return n <= por_dia
 
     def _alta(self, uid, chat, arg, m):
         """/alta DNI · /alta CUIL (chofer) · /alta CUIT RAZÓN SOCIAL (cantera o ripiera)."""
@@ -543,12 +572,12 @@ class Bot:
     def _alta_chofer(self, uid, chat, dni, m):
         chofer = chofer_por_dni(self.flota, dni)
         if not chofer:
-            if uid != self.admin:
+            if uid != self.admin and self._permitir(uid, "alta", 5):
                 quien = " ".join(x for x in (m["from"].get("first_name"), m["from"].get("last_name")) if x)
                 self.tg.enviar(self.admin, f"⚠️ «{quien}» quiso darse de alta con DNI {dni} y no está en la lista de "
                                f"choferes.\nSi es chofer: /chofer {dni} NOMBRE APELLIDO, y que mande /alta de nuevo.")
-            return self.tg.enviar(chat, "Ese DNI no está en la lista de choferes. Ya le avisé a Marcelo: cuando te "
-                                  "agregue, mandá /alta de nuevo.")
+            # La misma respuesta que con un DNI conocido: si no, probando DNIs se averigua quién es chofer.
+            return self.tg.enviar(chat, "Listo, Marcelo tiene que aprobar tu alta. Te aviso.")
         if self.estado.d["choferes"].get(str(uid)) == chofer["dni"]:
             return self.tg.enviar(chat, f"Ya estás dado de alta, {chofer['nombre'].title()}.")
         if uid == self.admin:  # Marcelo probando: sin aprobación

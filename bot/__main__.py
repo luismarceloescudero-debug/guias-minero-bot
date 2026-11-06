@@ -66,6 +66,9 @@ def main(args):
         print(f"PDF de la guía {gid} enviado al admin: {doc.get('file_name')} ({doc.get('file_size')} bytes)")
         return
     bot.revisar_colgados()
+    borrados = estado.podar()  # el estado entero se empuja a la rama `estado` en cada corrida
+    if borrados:
+        print(f"Pedidos viejos borrados del estado: {borrados}", file=sys.stderr)
     continuo = "--continuo" in args
     while True:
         updates = tg.novedades(estado.d["offset"], espera=50 if continuo else 0)

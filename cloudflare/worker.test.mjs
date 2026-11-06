@@ -42,3 +42,9 @@ test("si GitHub rechaza el arranque lo informa", async () => {
   const f = falso({ mensajes: [{ update_id: 1 }], dispatch: 403 });
   assert.equal((await revisar(env, f.http)).accion, "error");
 });
+
+test("mirar sin arrancar (la URL publica) nunca dispara el workflow", async () => {
+  const f = falso({ mensajes: [{ update_id: 1 }], corridas: [{ status: "completed" }] });
+  assert.equal((await revisar(env, f.http, false)).accion, "arrancaria");
+  assert.ok(!f.llamadas.some((l) => l.url.endsWith("/dispatches")));
+});
