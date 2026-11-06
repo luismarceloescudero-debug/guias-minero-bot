@@ -18,6 +18,7 @@ AYUDA_ALTA = ("Para darte de alta:\n"
               "• Chofer: /alta y tu DNI o CUIL, ej: /alta 12345678\n"
               "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.")
 AYUDA_MEJORA = "¿Querés que el bot haga algo distinto? Mandá /mejora y contalo, ej: /mejora que me avise cuando sale la guía"
+AYUDA_MAPAS = "Las direcciones de las plantas, con link para abrirlas en el mapa: /direcciones"
 AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, ej. /prueba guía a Tunuyán TR32 Martinez, emite una guía REAL al instante)\n"
                "Propios: /flota · /chofer 33765886 SANTIAGO MUÑOZ · /conjunto TR18 Torres (chofer del tractor) · "
                "/batea BA23 AB123CD (te pregunto los ejes) · /baja BA14 · "
@@ -35,7 +36,8 @@ AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, 
 MENU_TODOS = [("start", "Cómo usar el bot"),
               ("alta", "Darte de alta: /alta y tu DNI (o CUIT y razón social)"),
               ("id", "Ver tu ID de Telegram"),
-              ("mejora", "Pedir un cambio en el bot: /mejora y qué querés")]
+              ("mejora", "Pedir un cambio en el bot: /mejora y qué querés"),
+              ("direcciones", "Las direcciones de las plantas, con link al mapa")]
 MENU_ADMIN = MENU_TODOS + [("estado", "Modo, guías de hoy y pedidos pendientes"),
                            ("flota", "Ver la flota: /flota tractores · bateas · choferes · todo"),
                            ("chofer", "Agregar o corregir chofer: /chofer DNI NOMBRE APELLIDO"),
@@ -307,6 +309,8 @@ class Bot:
             return self.tg.enviar(chat, f"Tu ID de Telegram es {uid}")
         if cmd == "/mejora":
             return self._mejora(uid, chat, arg, m)
+        if cmd in ("/direcciones", "/mapa", "/mapas"):
+            return self._direcciones(chat, m if privado else None)
         if not privado:
             if cmd in ("/alta", "/cantera", "/start"):
                 return self.tg.enviar(chat, "Eso mandámelo por privado: tocá mi nombre y después «Enviar mensaje».",
@@ -314,7 +318,8 @@ class Bot:
             return
         if cmd == "/start":
             return self.tg.enviar(chat, "Hola! Soy el bot de guías de Hormiserv.\n" + AYUDA_ALTA +
-                                  "\nDespués, los choferes piden la guía así: guía a San Martín TR21 BA15\n" + AYUDA_MEJORA)
+                                  "\nDespués, los choferes piden la guía así: guía a San Martín TR21 BA15\n"
+                                  + AYUDA_MAPAS + "\n" + AYUDA_MEJORA)
         if cmd in ("/alta", "/cantera"):
             return self._alta(uid, chat, arg, m)
         if uid != self.admin:
@@ -923,6 +928,41 @@ class Bot:
     def _lugar(self, clave):
         return self.flota["lugares"][clave]["nombre"]
 
+    def _direccion(self, clave):
+        """La dirección escrita del lugar, normalizada, para comparar dos lugares. Planta Luján y la
+        ripiera comparten dirección: un viaje entre las dos no es un viaje."""
+        escrita = (self.flota["lugares"].get(clave) or {}).get("direccion")
+        return normalizar(escrita) if escrita else None
+
+    def _mapa(self, clave):
+        """Link para abrir la dirección en Google Maps. Si el lugar trae `maps`, se usa ese (así se
+        puede pegar el link exacto del punto); si no, se arma una búsqueda con la dirección."""
+        lugar = self.flota["lugares"].get(clave) or {}
+        if lugar.get("maps"):
+            return lugar["maps"]
+        texto = lugar.get("direccion") or " ".join([(lugar.get("buscar") or [""])[0],
+                                                    lugar.get("depto") or "", lugar.get("provincia") or ""])
+        texto = " ".join(texto.split())
+        return ("https://www.google.com/maps/search/?api=1&query=" + urllib.parse.quote(texto)) if texto else None
+
+    def _direcciones(self, chat, m=None):
+        """Las direcciones precargadas, con el link al mapa. La puede pedir cualquiera dado de alta:
+        al chofer le sirve para ir, y a Marcelo para controlar que estén bien escritas."""
+        lineas = ["📍 Direcciones cargadas (tocá el link y se abre en el mapa)"]
+        for k, lugar in self.flota["lugares"].items():
+            lineas.append("")
+            lineas.append(f"{lugar['nombre']}" + (f" · {lugar['empresa']}" if lugar.get("empresa") else ""))
+            lineas.append(lugar.get("direccion")
+                          or "(sin dirección escrita: la guía copia la de la última guía a ese lugar)")
+            mapa = self._mapa(k)
+            if mapa:
+                lineas.append(mapa)
+        iguales = [k for k, lugar in self.flota["lugares"].items() if lugar.get("misma_direccion_que")]
+        if iguales:
+            lineas += ["", "Ojo: " + ", ".join(self._lugar(k) for k in iguales) +
+                       " comparte dirección con otro lugar, así que no se puede hacer una guía entre los dos."]
+        return self.tg.enviar(chat, "\n".join(lineas), m["message_id"] if m else None)
+
     def _botones_lugares(self, p, que, excluir=None):
         """Las direcciones precargadas (flota["lugares"]), de a dos por fila, para elegir origen o destino."""
         op = [(f"📍 {l['nombre']}", f"{que}={k}:{p['clave']}")
@@ -1007,6 +1047,9 @@ class Bot:
                   f"👤 Chofer: {chofer['nombre']} (DNI {chofer['dni']})",
                   f"🚛 {conjunto}, {c['ejes']} ejes",
                   f"📍 {origen} → {self._lugar(p['destino'])}"]
+        mapa = self._mapa(p["destino"])
+        if mapa:
+            lineas.append(mapa)
         botones = [[("✅ Sí, es así", f"si:{p['clave']}")],
                    [("👤 Otro chofer", f"chofer:{p['clave']}"), ("🚛 Otro conjunto", f"conj:{p['clave']}")]]
         # Con una cantera de terceros el origen es la cantera: ahí no se cambia.
@@ -1121,8 +1164,10 @@ class Bot:
     def _emitir(self, p, chofer, aprobado=False):
         c = self._conjunto(p)
         origen = p["origen"] or c["origen_defecto"]
-        if origen == p["destino"]:
-            return self._a_mano(p, "el origen y el destino son el mismo lugar.")
+        mismo = origen == p["destino"] or (self._direccion(origen)
+                                           and self._direccion(origen) == self._direccion(p["destino"]))
+        if mismo:
+            return self._a_mano(p, "el origen y el destino son el mismo lugar (la misma dirección).")
         try:
             self.sistema.login()
             guias = self.sistema.guias()
@@ -1198,12 +1243,14 @@ class Bot:
         self.estado.sumar_emitida()
         self.estado.guardar()
         link = self.sistema.link(guia_id)
+        mapas = "\n".join(f"📍 {que}: {m}" for que, m in (("Origen", self._mapa(origen)),
+                                                      ("Destino", self._mapa(p["destino"]))) if m)
         # Siempre va el resumen con el link, para controlar lo que salió (sobre todo si no se preguntó antes)
-        self.tg.enviar(p["chat"], f"✅ Guía emitida\n{texto}\n{link}", p["msg"])
+        self.tg.enviar(p["chat"], f"✅ Guía emitida\n{texto}\n{mapas}\n{link}", p["msg"])
         doc = self.mandar_pdf(p["chat"], guia_id, f"Guía {guia_id} – {p['nombre']}", p["msg"])
         p["pdf_admin"] = bool(doc) and p["chat"] == self.admin  # si a Marcelo no le llega, /pdf solo lo reenvía
         if p["chat"] != self.admin:
-            self.tg.enviar(self.admin, f"✅ Guía emitida\n{texto}\n{link}")
+            self.tg.enviar(self.admin, f"✅ Guía emitida\n{texto}\n{mapas}\n{link}")
             # La copia de Marcelo también lleva el PDF: se copia el que recibió el chofer (sin volver a bajarlo).
             # Si el PDF no salió, mandar_pdf ya le avisó con el motivo.
             if doc:

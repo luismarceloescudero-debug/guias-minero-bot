@@ -125,7 +125,7 @@ Iniciar en el bot nuevo.
   anotado como **issue** en GitHub con la etiqueta `mejora` (título = primeras palabras). Al que lo pidió
   le contesta "Recibido, se lo pasé a Marcelo". Si GitHub falla, el aviso te llega igual.
 - **Menú de comandos**: el botón «Menú» de Telegram lo carga el bot solo. Choferes y canteras ven
-  `/start`, `/alta`, `/id` y `/mejora`; vos ves además `/estado`, `/flota`, `/chofer`, `/tractor`,
+  `/start`, `/alta`, `/id`, `/mejora` y `/direcciones`; vos ves además `/estado`, `/flota`, `/chofer`, `/tractor`,
   `/batea`, `/conjunto`, `/baja`, `/deshacer`, `/parejas`, `/pausa`, `/seguir` y `/prueba`.
 - Vos (admin): `/estado`, `/pausa`, `/seguir`, botones Emitir / Cancelar en las consultas, y:
   - `/prueba`: revisa sitio, login, guías, Mis Camiones y límites, y cómo sale cada tractor (propio
@@ -159,8 +159,24 @@ Iniciar en el bot nuevo.
 ## Cambiar el origen y el destino desde el chat
 
 Al confirmar el pedido, el bot ofrece **📍 Otro origen** y **📍 Otro destino**. Tocando uno aparecen las
-direcciones ya cargadas en `lugares` de `datos/flota.json` (la ripiera de Luján, Godoy Cruz, Tunuyán,
-San Martín, San Juan) y se elige con un toque: no hay que escribirlas. El lugar que ya está del otro lado
+direcciones ya cargadas en `lugares` de `datos/flota.json` y se elige con un toque: no hay que escribirlas.
+
+| Lugar | Dirección | |
+|---|---|---|
+| Ripiera Luján (HORMISERV SRL) | RN7 Km 1072, Luján de Cuyo, Mendoza | **origen predeterminado** de todos los tractores |
+| Planta Principal (Godoy Cruz) | Primitivo de la Reta 540, Godoy Cruz, Mendoza | |
+| Planta San Martín | RN7 Lateral Sur Km 1002, San Martín, Mendoza | |
+| Planta Tunuyán | RN40 Km 78, Tunuyán, Mendoza | |
+| Planta Luján | RN7 Km 1072, Luján de Cuyo, Mendoza | misma dirección que la ripiera |
+| San Juan (Chimbas) | Bolívar Norte 1601, Chimbas, San Juan | |
+
+**Links de Google Maps.** Cada lugar tiene su `direccion` escrita y el bot arma el link al mapa solo. Va
+en tres lugares: al confirmar el pedido (el mapa del destino), en la guía emitida (origen y destino) y en
+**`/direcciones`**, que la puede pedir cualquiera —al chofer le sirve para ir—. Si querés el punto exacto
+y no una búsqueda, pegá el link en el campo `maps` del lugar y el bot usa ese.
+
+**Ojo con Planta Luján**: comparte dirección con la ripiera, así que una guía entre las dos no es un viaje.
+El bot ahora compara la **dirección** y no la clave, así que ese pedido lo manda a mano en vez de emitirlo. El lugar que ya está del otro lado
 del viaje no se ofrece, para que el origen y el destino nunca sean el mismo. Al elegir, el bot vuelve a
 mostrar el viaje para confirmarlo.
 
