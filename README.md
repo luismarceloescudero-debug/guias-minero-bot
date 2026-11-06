@@ -99,12 +99,20 @@ Iniciar en el bot nuevo.
   llegan los pedidos (con el CUIT de Hormiserv) y lo que respondan sobre cada uno (link, PDF o foto)
   se le pasa al chofer. Los choferes la nombran por su razón social ("guía de Ejemplo a Tunuyán");
   si la llaman distinto, sumá el alias en `datos/flota.json` → `canteras` y recargá `FLOTA_JSON`.
+- **Qué conjuntos registrar como propios** (`/parejas`, o `/parejas 6 meses`): el bot cuenta los viajes
+  de cada tractor+batea de los últimos meses y propone la lista a cargar en Mis Camiones, uno por tractor
+  y por batea (la web no deja repetir una batea), dice qué porcentaje de los viajes cubren, cuáles ya
+  están registrados y cuáles faltan. Lo que no pase por un conjunto registrado sale como **terceros**,
+  con las patentes a mano, y funciona igual.
 - **Tractores y bateas sueltos** (05/11): la web de minería no deja repetir una batea con otro tractor,
   así que el bot **no guarda parejas fijas**. La batea se dice en cada pedido (`guía a Godoy Cruz TR32 BA24`);
   si falta, el bot la pregunta y recuerda la última usada con ese tractor. Cada tractor sí tiene su chofer
   habitual. Con "propio" el sistema toma la batea registrada con el tractor en Mis Camiones: si la del
   pedido es otra, la guía sale como **terceros** (contratado) con las patentes a mano.
-- **Propios** (vos, por privado): `/flota` muestra tractores (ejes y chofer) y bateas; `/chofer 33765886 SANTIAGO MUÑOZ`
+- **Propios** (vos, por privado): `/flota` da los números y `/flota tractores`, `/flota bateas`,
+  `/flota choferes` o `/flota todo` el listado (partido, porque entero no entra cómodo en un mensaje);
+  `/deshacer` borra el último cambio de flota y dice qué deshizo (o cancela un `/batea` que quedó
+  esperando los ejes); `/chofer 33765886 SANTIAGO MUÑOZ`
   agrega o corrige un chofer (si un `/alta` falla, el bot te avisa con el DNI que escribió); `/conjunto TR18 Torres`
   cambia el chofer habitual de un tractor; `/batea BA23 AB123CD` agrega una batea; `/baja BA14`
   (o la patente) da de baja una batea vendida; `/tractor TR40 AB123CD 3` agrega un tractor (3 = sus ejes) y
@@ -118,7 +126,7 @@ Iniciar en el bot nuevo.
   le contesta "Recibido, se lo pasé a Marcelo". Si GitHub falla, el aviso te llega igual.
 - **Menú de comandos**: el botón «Menú» de Telegram lo carga el bot solo. Choferes y canteras ven
   `/start`, `/alta`, `/id` y `/mejora`; vos ves además `/estado`, `/flota`, `/chofer`, `/tractor`,
-  `/batea`, `/conjunto`, `/baja`, `/pausa`, `/seguir` y `/prueba`.
+  `/batea`, `/conjunto`, `/baja`, `/deshacer`, `/parejas`, `/pausa`, `/seguir` y `/prueba`.
 - Vos (admin): `/estado`, `/pausa`, `/seguir`, botones Emitir / Cancelar en las consultas, y:
   - `/prueba`: revisa sitio, login, guías, Mis Camiones y límites, y cómo sale cada tractor (propio
     con su batea, propio con la batea a mano, o terceros). No crea nada.
@@ -132,6 +140,21 @@ Iniciar en el bot nuevo.
   `/pdf <ID o link>` te reenvía el PDF de
   cualquier guía ya emitida. Para probarlo sin Telegram: Actions → bot → Run workflow → campo `pdf` con
   el ID de la guía (corre `python -m bot --pdf <ID>` y te lo manda a vos).
+
+## Avisos: nadie se queda esperando
+
+- **Al chofer, si su guía se traba.** Antes, cuando el sistema de minería no respondía o la corrida se
+  cortaba mientras se guardaba, el aviso te llegaba solo a vos y el chofer seguía esperando en la cantera.
+  Ahora también se le avisa a él: *"El sistema de guías no responde. Marcelo lo está viendo, te aviso"*,
+  *"Tu guía quedó a medias… no la pidas de nuevo todavía"* y, si un pedido queda sin terminar de un día
+  para el otro, *"lo cerré, pedila de nuevo"*. Si el aviso no sale, no frena nada: queda en el log.
+- **Resumen del día**, de las 19 en adelante, una sola vez: guías emitidas (con chofer, destino y hora),
+  las que quedaron sin salir con el motivo, las que esperan respuesta y si la emisión está en pausa. Los
+  días sin movimiento no manda nada.
+- **Si el bot estuvo mucho sin correr.** El despertador de Cloudflare lo arranca cada minuto; si entre dos
+  corridas pasan más de 25 minutos en horario de trabajo (lunes a sábado, 7 a 20), te avisa cuántos
+  minutos estuvo caído. El que lo nota es el cron de respaldo de GitHub, que corre una vez por hora. Los
+  huecos de la noche y los domingos no cuentan.
 
 ## Cambiar el origen y el destino desde el chat
 

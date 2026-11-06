@@ -7,6 +7,7 @@ from pathlib import Path
 from bot import guia as G
 from bot.flujo import Bot, Estado
 from bot.pedidos import cargar_flota, interpretar
+from bot.sistema import ErrorSistema
 
 FLOTA = cargar_flota(Path(__file__).resolve().parent.parent / "datos" / "flota.ejemplo.json")
 ADMIN, CHOFER = 1000, 2000
@@ -86,6 +87,8 @@ class FakeSistema:
         self.creadas = []
 
     def login(self):
+        if getattr(self, "falla_login", False):
+            raise ErrorSistema("login: HTTP 503")
         return {"_id": "u1", "estado": 1}
 
     def guias(self, n=200):
@@ -751,8 +754,9 @@ class TestComandosNuevos(unittest.TestCase):
         self.assertEqual(s2, {"type": "chat", "chat_id": ADMIN})
         self.assertEqual([c for c, _ in todos], ["start", "alta", "id", "mejora"])
         self.assertEqual([c for c, _ in admin], ["start", "alta", "id", "mejora", "estado", "flota", "chofer",
-                                                 "tractor", "batea", "conjunto", "baja", "pausa", "seguir", "prueba",
-                                                 "pdf"])
+                                                 "tractor", "batea", "conjunto", "baja", "deshacer", "parejas",
+                                                 "pausa",
+                                                 "seguir", "prueba", "pdf"])
         self.assertTrue(all(0 < len(d) <= 256 and c.islower() for c, d in admin))
         # Otra corrida con el mismo menú no lo vuelve a mandar
         otro = Bot(self.tg, FakeSistema(), FLOTA, Estado(self.estado.ruta), ADMIN)
@@ -857,6 +861,216 @@ class TestComandosNuevos(unittest.TestCase):
         texto = self.tg.a(ADMIN)[-1]["texto"]
         self.assertIn("/mejora", texto)
         self.assertIn("/tractor TR40 AB123CD 3 Torres", texto)
+
+
+class TestAvisarAlChofer(unittest.TestCase):
+    """El que pidió la guía no puede quedar esperando sin saber."""
+    setUp, tearDown, pedir, alta = TestFlujo.setUp, TestFlujo.tearDown, TestFlujo.pedir, TestFlujo.alta
+
+    def test_pedido_cortado_se_le_avisa_al_chofer_y_al_admin(self):
+        self.alta()
+        self.pedir(CHOFER, "guia a tunuyan TR21 BA15")
+        p = list(self.estado.d["pedidos"].values())[-1]
+        p["estado"] = "emitiendo"
+        self.bot.revisar_colgados()
+        self.assertEqual(p["estado"], "revisar")
+        self.assertIn("se cortó", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertIn("quedó a medias", self.tg.a(CHOFER)[-1]["texto"])
+
+    def test_pedido_vencido_de_ayer_se_le_avisa_al_chofer(self):
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia TR21 BA15"))  # sin destino: queda esperando
+        p = list(self.estado.d["pedidos"].values())[-1]
+        p["creado"] = (datetime.now(G.ART) - timedelta(days=1)).isoformat()
+        self.bot.revisar_colgados()
+        self.assertEqual(p["estado"], "vencido")
+        self.assertIn("pedila de nuevo", self.tg.a(CHOFER)[-1]["texto"])
+
+    def test_si_el_sistema_no_responde_el_chofer_se_entera(self):
+        self.alta()
+        self.sis.falla_login = True
+        self.pedir(CHOFER, "guia a tunuyan TR21 BA15")
+        self.assertIn("no responde", self.tg.a(CHOFER)[-1]["texto"])
+        self.assertTrue(any("Error con el sistema" in m["texto"] for m in self.tg.a(ADMIN)))
+
+    def test_al_admin_no_se_le_avisa_dos_veces(self):
+        self.bot.procesar(msg(ADMIN, "/alta 90000001"))
+        self.bot.procesar(boton(ADMIN, f"alta_ok:{ADMIN}"))
+        self.pedir(ADMIN, "guia a tunuyan TR21 BA15")
+        p = list(self.estado.d["pedidos"].values())[-1]
+        p["estado"] = "emitiendo"
+        antes = len(self.tg.a(ADMIN))
+        self.bot.revisar_colgados()
+        self.assertEqual(len(self.tg.a(ADMIN)), antes + 1)
+
+
+class TestFlotaPartida(unittest.TestCase):
+    """/flota entera no entra cómoda en un mensaje: va por partes."""
+    setUp, tearDown = TestFlujo.setUp, TestFlujo.tearDown
+
+    def flota(self, arg=""):
+        self.bot.procesar(msg(ADMIN, f"/flota {arg}".strip()))
+        return self.tg.a(ADMIN)[-1]["texto"]
+
+    def test_sin_argumento_da_los_numeros_y_las_opciones(self):
+        t = self.flota()
+        self.assertIn("Tractores:", t)
+        self.assertIn("/flota tractores", t)
+        self.assertNotIn("•", t)
+
+    def test_cada_parte_trae_lo_suyo(self):
+        tractores, bateas, choferes = self.flota("tractores"), self.flota("bateas"), self.flota("choferes")
+        self.assertIn("TR21", tractores)
+        self.assertNotIn("DNI", tractores)
+        self.assertIn("ejes", bateas)
+        self.assertIn("BA15", bateas)
+        self.assertIn("DNI", choferes)
+        self.assertNotIn("BA15", choferes)
+
+    def test_todo_junta_las_tres_partes(self):
+        t = self.flota("todo")
+        self.assertIn("TR21", t)
+        self.assertIn("BA15", t)
+        self.assertIn("DNI", t)
+
+    def test_choferes_marca_quien_no_esta_en_telegram(self):
+        self.assertIn("sin Telegram", self.flota("choferes"))
+        self.bot.procesar(msg(CHOFER, "/alta 90000001"))
+        self.bot.procesar(boton(ADMIN, f"alta_ok:{CHOFER}"))
+        lineas = [l for l in self.flota("choferes").split("\n") if "90000001" in l]
+        self.assertEqual(len(lineas), 1)
+        self.assertNotIn("sin Telegram", lineas[0])
+
+
+class TestDeshacer(unittest.TestCase):
+    setUp, tearDown = TestFlujo.setUp, TestFlujo.tearDown
+
+    def test_deshace_el_ultimo_cambio_y_la_flota_vuelve_atras(self):
+        self.bot.procesar(msg(ADMIN, "/batea BA77 AB123CD 2 ejes"))
+        self.assertIn("BA77", self.bot.flota["bateas"])
+        self.bot.procesar(msg(ADMIN, "/deshacer"))
+        t = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("Deshecho", t)
+        self.assertIn("BA77", t)
+        self.assertNotIn("BA77", self.bot.flota["bateas"])
+        self.assertEqual(self.estado.d["flota_cambios"], [])
+
+    def test_sin_cambios_lo_dice_y_no_rompe(self):
+        self.bot.procesar(msg(ADMIN, "/deshacer"))
+        self.assertIn("No hay ningún cambio", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_deshacer_cancela_un_batea_esperando_los_ejes(self):
+        self.bot.procesar(msg(ADMIN, "/batea BA77 AB123CD"))
+        self.assertTrue(self.estado.d["flota_pend"])
+        self.bot.procesar(msg(ADMIN, "/deshacer"))
+        self.assertFalse(self.estado.d["flota_pend"])
+        self.assertIn("cancelé", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_solo_el_admin_deshace(self):
+        self.bot.procesar(msg(CHOFER, "/deshacer"))
+        self.assertIn("no disponible", self.tg.a(CHOFER)[-1]["texto"])
+
+
+class TestResumenYDespertador(unittest.TestCase):
+    setUp, tearDown, pedir, alta = TestFlujo.setUp, TestFlujo.tearDown, TestFlujo.pedir, TestFlujo.alta
+
+    def test_resumen_una_sola_vez_por_dia_y_con_lo_que_paso(self):
+        self.alta()
+        self.pedir(CHOFER, "guia a tunuyan TR21 BA15")
+        self.assertTrue(self.bot.resumen_diario(desde_hora=0))
+        t = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("Resumen del", t)
+        self.assertIn("Guías emitidas: 1", t)
+        antes = len(self.tg.a(ADMIN))
+        self.assertFalse(self.bot.resumen_diario(desde_hora=0))
+        self.assertEqual(len(self.tg.a(ADMIN)), antes)
+
+    def test_sin_pedidos_no_manda_resumen(self):
+        self.assertFalse(self.bot.resumen_diario(desde_hora=0))
+        self.assertEqual(self.tg.a(ADMIN), [])
+
+    def test_resumen_antes_de_la_hora_no_sale(self):
+        self.alta()
+        self.pedir(CHOFER, "guia a tunuyan TR21 BA15")
+        self.assertFalse(self.bot.resumen_diario(desde_hora=24))
+
+    def test_la_primera_corrida_solo_anota_la_hora(self):
+        self.assertFalse(self.bot.revisar_despertador())
+        self.assertTrue(self.estado.d["ultima_corrida"])
+        self.assertEqual(self.tg.a(ADMIN), [])
+
+    def test_avisa_el_hueco_largo_en_horario_de_trabajo(self):
+        ahora = datetime.now(G.ART).replace(hour=10, minute=30, second=0, microsecond=0)
+        if ahora.weekday() == 6:
+            ahora -= timedelta(days=1)
+        self.estado.d["ultima_corrida"] = (ahora - timedelta(minutes=40)).isoformat(timespec="seconds")
+
+        class Reloj(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return ahora
+        import bot.flujo as F
+        real = F.datetime
+        F.datetime = Reloj
+        try:
+            self.assertTrue(self.bot.revisar_despertador())
+        finally:
+            F.datetime = real
+        self.assertIn("40 minutos sin correr", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_el_hueco_de_la_noche_no_es_un_problema(self):
+        ahora = datetime.now(G.ART).replace(hour=7, minute=5, second=0, microsecond=0)
+        self.estado.d["ultima_corrida"] = (ahora - timedelta(hours=12)).isoformat(timespec="seconds")
+
+        class Reloj(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return ahora
+        import bot.flujo as F
+        real = F.datetime
+        F.datetime = Reloj
+        try:
+            self.assertFalse(self.bot.revisar_despertador())
+        finally:
+            F.datetime = real
+        self.assertEqual(self.tg.a(ADMIN), [])
+
+
+class TestParejas(unittest.TestCase):
+    """Qué conjuntos conviene registrar en Mis Camiones: cada batea entra en un solo camión."""
+    setUp, tearDown = TestFlujo.setUp, TestFlujo.tearDown
+
+    def test_cuenta_los_viajes_y_propone_un_conjunto_por_tractor_y_por_batea(self):
+        hoy = datetime.now(timezone.utc).isoformat()[:19] + ".000Z"
+        tr21, tr20 = FLOTA["tractores"]["TR21"]["dominio"], FLOTA["tractores"]["TR20"]["dominio"]
+        ba15, ba14 = FLOTA["bateas"]["BA15"], FLOTA["bateas"]["BA14"]
+        self.sis.guias = lambda n=200: (
+            [guia_previa(tr21, ba15, "RN7 KM 1072", "X", "SAN MARTIN", createdAt=hoy)] * 5 +
+            [guia_previa(tr21, ba14, "RN7 KM 1072", "X", "SAN MARTIN", createdAt=hoy)] * 2 +
+            [guia_previa(tr20, ba14, "RN7 KM 1072", "X", "SAN MARTIN", createdAt=hoy)] * 3)
+        self.sis.camiones = lambda: [{"_id": "c", "patentePrincipal": tr21, "patenteAcoplado": ba15}]
+        self.bot.procesar(msg(ADMIN, "/parejas"))
+        t = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("1. TR21 + BA15 · 5 viajes · ya registrado", t)
+        self.assertIn("2. TR20 + BA14 · 3 viajes", t)
+        self.assertNotIn("3.", t)                      # TR21+BA14 no entra: los dos ya están tomados
+        self.assertIn("Cubren 8 de 10 viajes (80%)", t)
+        self.assertIn("TR21+BA14 (2)", t)
+        self.assertIn("Falta registrar: TR20+BA14", t)
+
+    def test_sin_guias_de_la_flota_lo_dice(self):
+        self.sis.guias = lambda n=200: []
+        self.bot.procesar(msg(ADMIN, "/parejas 6 meses"))
+        self.assertIn("últimos 6 meses no encontré", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_si_el_sistema_falla_lo_dice_y_no_rompe(self):
+        self.sis.falla_login = True
+        self.bot.procesar(msg(ADMIN, "/parejas"))
+        self.assertIn("No pude leer las guías", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_solo_el_admin(self):
+        self.bot.procesar(msg(CHOFER, "/parejas"))
+        self.assertIn("no disponible", self.tg.a(CHOFER)[-1]["texto"])
 
 
 class TestGitHub(unittest.TestCase):

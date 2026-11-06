@@ -66,6 +66,8 @@ def main(args):
         print(f"PDF de la guía {gid} enviado al admin: {doc.get('file_name')} ({doc.get('file_size')} bytes)")
         return
     bot.revisar_colgados()
+    bot.revisar_despertador()  # avisa si estuvo mucho sin correr (despertador de Cloudflare caído)
+    bot.resumen_diario()       # una vez por día, de las 19 en adelante
     borrados = estado.podar()  # el estado entero se empuja a la rama `estado` en cada corrida
     if borrados:
         print(f"Pedidos viejos borrados del estado: {borrados}", file=sys.stderr)
