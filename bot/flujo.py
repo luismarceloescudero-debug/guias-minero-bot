@@ -22,6 +22,9 @@ AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, 
                "Propios: /flota · /chofer 33765886 SANTIAGO MUÑOZ · /conjunto TR18 Torres (chofer del tractor) · "
                "/batea BA23 AB123CD (te pregunto los ejes) · /baja BA14 · "
                "/tractor TR40 AB123CD 3 (ejes del tractor; y si querés, el chofer: /tractor TR40 AB123CD 3 Torres)\n"
+               "/flota sola da los números; /flota tractores · /flota bateas · /flota choferes · /flota todo\n"
+               "/deshacer borra el último cambio de flota (si cargaste algo mal)\n"
+               "/parejas dice qué conjuntos tractor+batea hicieron más viajes (ej. /parejas 6 meses)\n"
                "Pedidos de cambios al bot: /mejora y el texto (lo puede mandar cualquiera dado de alta; "
                "te llega a vos y queda anotado en GitHub).\n"
                "PDF: /pdf solo te reenvía los de hoy que no te llegaron; /pdf <ID o link> uno en particular\n"
@@ -34,12 +37,14 @@ MENU_TODOS = [("start", "Cómo usar el bot"),
               ("id", "Ver tu ID de Telegram"),
               ("mejora", "Pedir un cambio en el bot: /mejora y qué querés")]
 MENU_ADMIN = MENU_TODOS + [("estado", "Modo, guías de hoy y pedidos pendientes"),
-                           ("flota", "Ver tractores, bateas y choferes"),
+                           ("flota", "Ver la flota: /flota tractores · bateas · choferes · todo"),
                            ("chofer", "Agregar o corregir chofer: /chofer DNI NOMBRE APELLIDO"),
                            ("tractor", "Agregar tractor: /tractor TR40 AB123CD 3 Torres"),
                            ("batea", "Agregar batea: /batea BA23 AB123CD (te pregunto los ejes)"),
                            ("conjunto", "Chofer de un tractor: /conjunto TR18 Torres"),
                            ("baja", "Dar de baja una batea: /baja BA14"),
+                           ("deshacer", "Deshacer el último cambio de flota"),
+                           ("parejas", "Qué conjuntos conviene registrar: /parejas 3 meses"),
                            ("pausa", "Pausar la emisión automática"),
                            ("seguir", "Reanudar la emisión automática"),
                            ("prueba", "Probar el sistema (con un pedido: guía REAL)"),
@@ -140,9 +145,85 @@ class Bot:
                 p["estado"] = "revisar"
                 self.tg.enviar(self.admin, f"⚠️ El pedido de {p['nombre']} ({p['texto']!r}) se cortó "
                                "mientras se guardaba. Fijate en el sistema si la guía se creó; no lo reintento.")
+                self._avisar_al_chofer(p, "Tu guía quedó a medias: se cortó mientras se guardaba. "
+                                       "Marcelo la está revisando, no la pidas de nuevo todavía.")
             elif p["estado"] in ESPERANDO + ("cantera",) and p["creado"][:10] < hoy_art():
                 p["estado"] = "vencido"
+                self._avisar_al_chofer(p, "Tu pedido de guía quedó sin terminar de ayer, así que lo cerré. "
+                                       "Si todavía la necesitás, pedila de nuevo.")
         self.estado.guardar()
+
+    def _avisar_al_chofer(self, p, texto):
+        """El que pidió la guía nunca queda esperando sin saber. Si el aviso no sale, no frena nada
+        (al admin ya se le dijo) y queda en el log."""
+        if not p.get("chat") or p["chat"] == self.admin:
+            return False  # ya se lo dijimos como admin: no se le manda dos veces
+        try:
+            self.tg.enviar(p["chat"], texto, p.get("msg"))
+            return True
+        except Exception as e:  # noqa: BLE001 - avisar es extra, no puede cortar la corrida
+            print(f"No pude avisarle al chofer del pedido {p.get('clave')}: {type(e).__name__}: {e}", file=sys.stderr)
+            return False
+
+    # ---------- resumen del día y control del despertador ----------
+
+    def resumen_diario(self, desde_hora=19):
+        """Una vez por día, a partir de las 19, le cuenta a Marcelo cómo fue la jornada: así no tiene
+        que escribir /estado. Si en todo el día no pasó nada, no se manda."""
+        ahora = datetime.now(G.ART)
+        hoy = hoy_art()
+        if ahora.hour < desde_hora or self.estado.d.get("resumen_dia") == hoy:
+            return False
+        del_dia = [x for x in self.estado.d["pedidos"].values() if x["creado"][:10] == hoy]
+        if not del_dia:
+            return False  # un domingo tranquilo no merece un mensaje
+        self.estado.d["resumen_dia"] = hoy  # se marca antes de mandar: si falla, no se repite todas las corridas
+        self.estado.guardar()
+        por_estado = {}
+        for x in del_dia:
+            por_estado.setdefault(x["estado"], []).append(x)
+        emitidas = por_estado.get("emitida", [])
+        trabadas = [x for e in ("a_mano", "revisar", "rechazada", "prueba") for x in por_estado.get(e, [])]
+        pendientes = [x for e in ESPERANDO + ("cantera", "cantera_respondio") for x in por_estado.get(e, [])]
+        lineas = [f"📋 Resumen del {ahora.strftime('%d/%m')}",
+                  f"Guías emitidas: {len(emitidas)} de {self.max_dia}"]
+        lineas += [f"• {x['nombre'].title()}: {self._lugar(x['destino'])} ({x['creado'][11:16]})" for x in emitidas]
+        if trabadas:
+            lineas.append(f"Quedaron sin salir: {len(trabadas)}")
+            lineas += [f"• {x['nombre'].title()}: {x.get('motivo') or x['estado']}" for x in trabadas]
+        if pendientes:
+            lineas.append(f"Esperando respuesta: {len(pendientes)}")
+            lineas += [f"• {x['nombre'].title()}: {x['texto']!r} ({x['estado']})" for x in pendientes]
+        if self.estado.d["pausa"]:
+            lineas.append("⏸ La emisión automática está en pausa.")
+        self.tg.enviar(self.admin, "\n".join(lineas))
+        return True
+
+    def revisar_despertador(self, minutos=25):
+        """El despertador de Cloudflare arranca el bot cada minuto. Si entre dos corridas pasó mucho en
+        horario de trabajo, se cayó: el cron de respaldo de GitHub (una vez por hora) es el que lo nota
+        y avisa. Sin esto, Marcelo se enteraba cuando un chofer reclamaba."""
+        ahora = datetime.now(G.ART)
+        antes = self.estado.d.get("ultima_corrida")
+        self.estado.d["ultima_corrida"] = ahora.isoformat(timespec="seconds")
+        self.estado.guardar()
+        if not antes:
+            return False
+        try:
+            previa = datetime.fromisoformat(antes)
+        except ValueError:
+            return False
+        laboral = (lambda d: d.weekday() < 6 and 7 <= d.hour < 20)
+        if previa.date() != ahora.date() or not laboral(previa) or not laboral(ahora):
+            return False  # de noche y los domingos no corre nadie: el hueco es normal
+        hueco = int((ahora - previa).total_seconds() // 60)
+        if hueco < minutos:
+            return False
+        self.tg.enviar(self.admin, f"⚠️ Estuve {hueco} minutos sin correr (desde las {previa.strftime('%H:%M')}). "
+                       "El despertador de Cloudflare puede estar caído: mirá el Worker. "
+                       "Mientras tanto corro una vez por hora por el respaldo de GitHub, así que los pedidos "
+                       "pueden tardar.")
+        return True
 
     # ---------- mensajes ----------
 
@@ -240,6 +321,10 @@ class Bot:
             return self.tg.enviar(chat, "Comando no disponible.")
         if cmd in ("/flota", "/conjunto", "/batea", "/baja", "/tractor", "/chofer"):
             return self._propios(chat, cmd, arg)
+        if cmd == "/deshacer":
+            return self._deshacer(chat)
+        if cmd == "/parejas":
+            return self._parejas(chat, arg)
         if cmd == "/pausa":
             self.estado.d["pausa"] = True
             return self.tg.enviar(chat, "⏸ Emisión automática en pausa: todo pedido te lo consulto.")
@@ -291,7 +376,7 @@ class Bot:
         flota base (el secreto FLOTA_JSON no se toca). No cambia Mis Camiones del sistema."""
         f = self.flota
         if cmd == "/flota":
-            return self.tg.enviar(chat, self._texto_flota())
+            return self.tg.enviar(chat, self._texto_flota(arg))
         t = arg.upper()
         tr = re.search(r"\b(TR|VL)\s*(\d{1,2})\b", t)
         tr = f"{tr.group(1)}{int(tr.group(2)):02d}" if tr else None
@@ -363,6 +448,93 @@ class Bot:
         self.estado.guardar()
         return self.tg.enviar(chat, self._confirmacion(cmd, cambio, nuevo))
 
+    def _parejas(self, chat, arg=""):
+        """Cuenta los viajes de cada conjunto tractor+batea y propone los que conviene registrar como
+        propios en Mis Camiones. La web no deja repetir una batea con otro tractor, así que cada
+        tractor registrado «ata» su batea: con 8 tractores y 8 bateas se pueden registrar 8 conjuntos,
+        no las 64 combinaciones. Lo que pase por un conjunto registrado sale propio; el resto, terceros."""
+        hallado = re.search("[0-9]{1,2}", arg or "")
+        meses = int(hallado.group()) if hallado else 3
+        meses = min(max(meses, 1), 24)
+        try:
+            self.sistema.login()
+            guias, camiones = self.sistema.guias(n=1000), self.sistema.camiones()
+        except ErrorSistema as e:
+            return self.tg.enviar(chat, f"No pude leer las guías del sistema: {e}")
+        corte = (datetime.now(G.ART) - timedelta(days=31 * meses)).isoformat()[:10]
+        de_tractor = {t["dominio"]: k for k, t in self.flota["tractores"].items()}
+        de_batea = {d: b for b, d in self.flota["bateas"].items()}
+        cuenta, usadas, ajenas = {}, 0, 0
+        for g in guias:
+            if (g.get("createdAt") or g.get("diaMovimiento") or "")[:10] < corte:
+                continue
+            cam = g.get("camion") or {}
+            tr = de_tractor.get(str(g.get("dominio") or cam.get("patentePrincipal") or "").upper())
+            ba = de_batea.get(str(cam.get("patenteAcoplado") or "").upper())
+            if not tr or not ba:
+                ajenas += 1
+                continue
+            usadas += 1
+            cuenta[(tr, ba)] = cuenta.get((tr, ba), 0) + 1
+        if not cuenta:
+            return self.tg.enviar(chat, f"En los últimos {meses} meses no encontré guías con un tractor y una "
+                                  f"batea de la flota ({ajenas} guías no las pude identificar).")
+        orden = sorted(cuenta.items(), key=lambda x: (-x[1], x[0]))
+        registradas = {(k, b) for k, tt in self.flota["tractores"].items() for b, bd in self.flota["bateas"].items()
+                       if any({str(v).upper() for v in c.values() if isinstance(v, str)} >= {tt["dominio"], bd}
+                              for c in camiones)}
+        tr_tomados, ba_tomadas, elegidos = set(), set(), []
+        for (tr, ba), n in orden:
+            if tr in tr_tomados or ba in ba_tomadas:
+                continue
+            tr_tomados.add(tr)
+            ba_tomadas.add(ba)
+            elegidos.append(((tr, ba), n))
+        cubre = sum(n for _, n in elegidos)
+        lineas = [f"🔗 Conjuntos de los últimos {meses} meses ({usadas} guías de la flota"
+                  + (f", {ajenas} sin identificar" if ajenas else "") + ")",
+                  "",
+                  f"Para cargar en Mis Camiones (cada batea entra en un solo camión), estos {len(elegidos)}:"]
+        lineas += [f"{i}. {tr} + {ba} · {n} viaje{'s' if n != 1 else ''}"
+                   + (" · ya registrado" if (tr, ba) in registradas else "")
+                   for i, ((tr, ba), n) in enumerate(elegidos, 1)]
+        lineas.append(f"Cubren {cubre} de {usadas} viajes ({cubre * 100 // usadas}%): el resto sale como "
+                      "terceros, con las patentes a mano, y funciona igual.")
+        afuera = [f"{tr}+{ba} ({n})" for (tr, ba), n in orden if ((tr, ba), n) not in elegidos]
+        if afuera:
+            lineas += ["", "Combinaciones que quedan afuera: " + ", ".join(afuera[:12])
+                       + (f" y {len(afuera) - 12} más" if len(afuera) > 12 else "")]
+        faltan = sorted(k for k, _ in elegidos if k not in registradas)
+        if faltan:
+            lineas += ["", "Falta registrar: " + ", ".join(f"{a}+{b}" for a, b in faltan)]
+        return self.tg.enviar(chat, "\n".join(lineas))
+
+    def _deshacer(self, chat):
+        """Saca el último cambio de flota. La flota base (el secreto FLOTA_JSON) nunca se tocó, así que
+        alcanza con borrar el último cambio guardado y volver a aplicar los que quedan."""
+        cambios = self.estado.d["flota_cambios"]
+        pendiente = self.estado.d["flota_pend"].pop(str(chat), None)  # un /batea esperando los ejes se cancela
+        if not cambios:
+            self.estado.guardar()
+            return self.tg.enviar(chat, ("Listo, cancelé el cambio que estaba esperando los ejes."
+                                         if pendiente else "No hay ningún cambio de flota para deshacer."))
+        c = cambios.pop()
+        self.flota = aplicar_cambios(self.flota_base, cambios)
+        self.estado.guardar()
+        quedan = f"Quedan {len(cambios)} cambios guardados." if cambios else "No queda ningún cambio guardado."
+        return self.tg.enviar(chat, f"↩️ Deshecho: {self._describir_cambio(c)}\n{quedan} Todo: /flota todo")
+
+    @staticmethod
+    def _describir_cambio(c):
+        cuando = f" (del {c['cuando'][8:10]}/{c['cuando'][5:7]} {c['cuando'][11:16]})" if c.get("cuando") else ""
+        textos = {"chofer": lambda: f"el chofer {c['nombre']} (DNI {c['dni']})",
+                  "batea": lambda: f"la batea {c['ba']} ({c['dominio']})",
+                  "baja": lambda: f"la baja de la batea {c['ba']}",
+                  "tractor": lambda: f"el tractor {c['tr']} ({c.get('dominio') or 'sin patente'})",
+                  "conjunto": lambda: f"el chofer del tractor {c['tr']}"}
+        hacer = textos.get(c.get("op"))
+        return (hacer() if hacer else f"el cambio «{c.get('op')}»") + cuando
+
     def _preguntar_ejes(self, chat, cambio, pregunta, opciones):
         """Los ejes no se adivinan: de ellos salen la tara, el neto y el bruto de la guía."""
         self.estado.d["flota_pend"][str(chat)] = cambio
@@ -405,15 +577,38 @@ class Bot:
         return (f"{k} ({t['dominio']}) · {ejes} · "
                 f"{chofer['nombre'].title() if chofer else 'sin chofer'}")
 
-    def _texto_flota(self):
+    def _texto_flota(self, que=""):
+        """/flota sola da los números (el listado entero no entra cómodo en un mensaje); con
+        tractores, bateas, choferes o todo, cada parte."""
         f = self.flota
-        lineas = [f"• {self._linea_tractor(k)}" for k in sorted(f["tractores"])]
-        lineas.append("Bateas (van con cualquier tractor): " + ", ".join(
-            f"{b} ({f['bateas'][b]}{', ' + str(ejes_batea(f, b)) + ' ejes' if ejes_batea(f, b) != 3 else ''})"
-            for b in sorted(f["bateas"])))
-        if f.get("bateas_de_baja"):
-            lineas.append("Dadas de baja: " + ", ".join(f["bateas_de_baja"]))
-        return "\n".join(lineas)
+        q = (que or "").strip().lower()
+        if q.startswith(("tract", "vl")):
+            return "\n".join(f"• {self._linea_tractor(k)}" for k in sorted(f["tractores"]))
+        if q.startswith("bate"):
+            lineas = [f"• {b} ({f['bateas'][b]}) · {ejes_batea(f, b)} ejes" for b in sorted(f["bateas"])]
+            lineas.append("Van con cualquier tractor: la batea se dice en cada pedido.")
+            if f.get("bateas_de_baja"):
+                lineas.append("Dadas de baja: " + ", ".join(sorted(f["bateas_de_baja"])))
+            return "\n".join(lineas)
+        if q.startswith("chof"):
+            suyos = {}
+            for k, tr in f["tractores"].items():
+                if tr.get("chofer"):
+                    suyos.setdefault(tr["chofer"], []).append(k)
+            dados = {v for v in self.estado.d["choferes"].values()}
+            lineas = []
+            for c in sorted(f["choferes"], key=lambda c: c["nombre"]):
+                sus = ", ".join(sorted(suyos.get(c["dni"], []))) or "sin tractor fijo"
+                lineas.append(f"• {c['nombre'].title()} (DNI {c['dni']}) · {sus}"
+                              f"{'' if c['dni'] in dados else ' · sin Telegram'}")
+            return "\n".join(lineas)
+        if q.startswith("tod"):
+            return "\n".join([self._texto_flota("tractores"), "", self._texto_flota("bateas"), "",
+                           self._texto_flota("choferes")])
+        de_baja = f" ({len(f['bateas_de_baja'])} de baja)" if f.get("bateas_de_baja") else ""
+        return "\n".join([f"Tractores: {len(f['tractores'])} · Bateas: {len(f['bateas'])}{de_baja} · "
+                       f"Choferes: {len(f['choferes'])}",
+                       "Para verlos: /flota tractores · /flota bateas · /flota choferes · /flota todo"])
 
     def mandar_pdf(self, chat, guia_id, titulo, responder_a=None):
         """Manda el PDF de la guía como archivo. Si no sale, lo dice en el log y le avisa al admin."""
@@ -936,6 +1131,7 @@ class Bot:
             p["estado"] = "consultar_admin"
             self.tg.enviar(self.admin, f"❌ Error con el sistema de guías: {e}\nEl pedido de {p['nombre']} queda pendiente.",
                            botones=[[("🔁 Reintentar", f"emitir:{p['clave']}"), ("❌ Cancelar", f"cancelar:{p['clave']}")]])
+            self._avisar_al_chofer(p, "El sistema de guías no responde. Marcelo lo está viendo, te aviso.")
             return
 
         base, g_origen, g_destino = G.buscar_plantillas(guias, self.flota, c, origen, p["destino"])
