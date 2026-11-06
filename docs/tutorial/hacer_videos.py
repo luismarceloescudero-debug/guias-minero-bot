@@ -118,12 +118,15 @@ MARCELO = [
      "voz": "Para sumar un chofer: barra chofer, el DNI, y el nombre. Después él manda su alta, "
             "a vos te llega el aviso, y tocás Aprobar."},
     {"tipo": "paso", "numero": 2, "icono": "lista", "etiqueta": "Bateas", "titulo": "Batea nueva",
-     "texto": "/batea, el número interno y la patente. Si no tiene 3 ejes, sumá «2 ejes».",
+     "texto": "/batea, el número interno y la patente. El bot te pregunta los ejes y vos tocás el botón.",
      "ficha": {"tipo": "batea", "f": 0.5, "datos": [["ba", "BA23 · AC456EF"]]},
-     "charla": [{"de": "yo", "txt": "/batea BA23 AC456EF", "f": 0.25},
+     "charla": [{"de": "yo", "txt": "/batea BA23 AC456EF", "f": 0.2},
+                {"de": "bot", "txt": "¿Cuántos ejes tiene la batea BA23? Tocá uno o escribí el número.",
+                 "botones": [["2 ejes", "3 ejes", "4 ejes"]], "toca": "3 ejes", "f": 0.4},
                 {"de": "bot", "txt": "✅ Batea BA23 (AC456EF) cargada, 3 ejes.\nPara que salga como propio en la guía, cargalo también en Mis Camiones del sistema (si no, sale como terceros). Todo: /flota", "f": 0.5}],
      "voz": "Una batea nueva: barra batea, el número interno, y la patente. "
-            "Para que la guía salga como propia, cargala también en Mis Camiones del sistema. Si no, sale como terceros."},
+            "El bot te pregunta cuántos ejes tiene: tocá el botón. Nunca lo adivina, porque de los ejes sale el peso de la guía. "
+            "Y para que la guía salga como propia, cargala también en Mis Camiones del sistema. Si no, sale como terceros."},
     {"tipo": "paso", "numero": 3, "icono": "camion", "etiqueta": "Tractores", "titulo": "Tractor nuevo",
      "texto": "/tractor, número, patente y ejes del tractor solo (2 o 3). Si querés, también su chofer. La batea no va acá.",
      "ficha": {"tipo": "tractor", "f": 0.62, "datos": [["tr", "TR40"], ["ej", "3 ejes"], ["ch", "Juan Perez"]]},
