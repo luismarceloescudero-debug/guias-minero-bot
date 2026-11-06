@@ -15,15 +15,16 @@ export default {
     ctx.waitUntil(revisar(env));
   },
 
-  // GET / → estado, para chequear que el Worker está vivo y ver qué haría ahora.
+  // GET / → solo mira y cuenta, para chequear que el Worker está vivo. NO arranca nada: la URL del
+  // Worker es pública, así que si arrancara, cualquiera podría hacer correr el bot todas las veces que
+  // quisiera y quemar los minutos de GitHub Actions.
   async fetch(request, env) {
     if (new URL(request.url).pathname !== "/") return new Response("No existe", { status: 404 });
-    const r = await revisar(env);
-    return Response.json(r);
+    return Response.json(await revisar(env, fetch, false));
   },
 };
 
-export async function revisar(env, http = fetch) {
+export async function revisar(env, http = fetch, arrancar = true) {
   const tg = await http(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/getUpdates?limit=1&timeout=0`);
   const datos = await tg.json();
   if (!datos.ok) return { accion: "error", detalle: `Telegram: ${datos.description || tg.status}` };
@@ -42,6 +43,8 @@ export async function revisar(env, http = fetch) {
   if (!runs.ok) return { accion: "error", detalle: `GitHub runs: HTTP ${runs.status}` };
   const activas = (await runs.json()).workflow_runs.filter((r) => r.status !== "completed");
   if (activas.length) return { accion: "esperar", detalle: `ya hay ${activas.length} corrida(s) activa(s)` };
+
+  if (!arrancar) return { accion: "arrancaria", detalle: "hay mensajes nuevos y ninguna corrida activa" };
 
   const d = await http(`${base}/dispatches`, { method: "POST", headers: gh, body: JSON.stringify({ ref: "main" }) });
   if (d.status !== 204) return { accion: "error", detalle: `GitHub dispatch: HTTP ${d.status} ${await d.text()}` };

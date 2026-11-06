@@ -186,6 +186,30 @@ tara, el neto y el bruto. Pesos correctos para minería (Marcelo 05/11); todas l
 - `/tractor TR40 AB123CD 2` (2 o 3) son los ejes del tractor; con 4 o más (`/tractor TR40 AB123CD 6`) es el
   total con una batea de 3.
 
+## Seguridad
+
+Revisión del 06/11/2026. Lo que está puesto:
+
+- **Secretos**: ninguno en el código. Van en los secretos de GitHub (`TELEGRAM_TOKEN`, `ADMIN_CHAT_ID`,
+  `GUIAS_EMAIL`, `GUIAS_PASSWORD`, `FLOTA_JSON`) y en los del Worker. `datos/flota.json`, `.env`,
+  `estado/` y `privado/` están en `.gitignore`. Los errores nunca imprimen la clave ni el token.
+- **Quién puede qué**: los comandos de la flota, `/pausa`, `/estado`, `/pdf` y los botones de aprobar,
+  emitir y de los ejes son **solo de Marcelo** (se compara el ID de Telegram). Los botones de un pedido
+  son solo del que lo pidió. En un grupo que Marcelo no autorizó con `/grupo`, el bot ni lee.
+- **La URL del Worker es pública**, así que `GET /` solo mira y cuenta: no arranca el bot. Arrancarlo
+  queda para el cron de Cloudflare. Si no, cualquiera con la URL podría hacer correr el bot sin parar.
+- **Nada de contar quién es chofer**: `/alta` con un DNI que no está en la lista contesta exactamente lo
+  mismo que con uno que sí. Si no, probando DNIs se averigua quiénes trabajan en Hormiserv.
+- **Topes por persona y por día**: 5 avisos de alta fallida y 10 `/mejora` (que abre un issue en GitHub).
+  Las guías tienen su propio tope diario (`MAX_GUIAS_DIA`).
+- **Entrada**: todo lo que escribe el chofer se lee con expresiones regulares acotadas (internos,
+  patentes, DNI, CUIT con dígito verificador). El ID de guía de `/pdf` tiene que ser 24 dígitos hexa.
+  No hay base de datos ni HTML: no hay lugar para inyección de SQL ni XSS.
+- **Dependencias**: el bot es solo biblioteca estándar de Python. No hay paquetes de terceros que
+  actualizar ni vulnerabilidades que seguir.
+- **El estado se poda**: los pedidos de más de 60 días se borran en cada arranque (se conserva el último
+  emitido de cada tractor). El `estado.json` viaja entero a la rama `estado` en cada corrida.
+
 ## Datos
 
 `datos/flota.json` (tractores, bateas, choferes con DNI, lugares, canteras) **no se sube a git**.

@@ -489,7 +489,8 @@ class TestFlujo(unittest.TestCase):
 
     def test_alta_con_dni_desconocido_avisa_y_se_agrega_con_chofer(self):
         self.bot.procesar(msg(CHOFER, "/alta 33.111.222"))
-        self.assertIn("Ya le avisé a Marcelo", self.tg.a(CHOFER)[-1]["texto"])
+        # La respuesta es la misma que con un DNI conocido: no delata quién está en la lista.
+        self.assertIn("Marcelo tiene que aprobar tu alta", self.tg.a(CHOFER)[-1]["texto"])
         self.assertIn("DNI 33111222", self.tg.a(ADMIN)[-1]["texto"])
         self.bot.procesar(msg(ADMIN, "/chofer 33.111.222 Santiago Muñoz"))
         self.assertIn({"nombre": "SANTIAGO MUÑOZ", "dni": "33111222"}, self.bot.flota["choferes"])
@@ -598,6 +599,40 @@ class TestFlujo(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSeguridadYEstado(unittest.TestCase):
+    setUp, tearDown, alta = TestFlujo.setUp, TestFlujo.tearDown, TestFlujo.alta
+
+    def test_el_alta_no_delata_que_dni_esta_en_la_lista(self):
+        self.bot.procesar(msg(CHOFER, "/alta 90000001"))       # DNI que existe
+        conocido = self.tg.a(CHOFER)[-1]["texto"]
+        self.bot.procesar(msg(4444, "/alta 11222333"))          # DNI que no existe
+        self.assertEqual(self.tg.a(4444)[-1]["texto"], conocido)
+
+    def test_tope_de_avisos_de_alta_por_persona_y_dia(self):
+        for i in range(8):
+            self.bot.procesar(msg(4444, f"/alta 1122233{i}"))
+        avisos = [m for m in self.tg.a(ADMIN) if "quiso darse de alta" in m["texto"]]
+        self.assertEqual(len(avisos), 5)
+        self.assertEqual(len(self.tg.a(4444)), 8)  # al que escribe se le contesta siempre
+
+    def test_tope_de_mejoras_por_persona_y_dia(self):
+        self.alta()
+        for i in range(12):
+            self.bot.procesar(msg(CHOFER, f"/mejora cambio numero {i}"))
+        ultima = self.tg.a(CHOFER)[-1]["texto"]
+        self.assertIn("ya mandaste varios pedidos de cambio", ultima)
+
+    def test_podar_borra_los_viejos_y_deja_la_ultima_batea_de_cada_tractor(self):
+        viejo = (datetime.now(G.ART) - timedelta(days=200)).isoformat()
+        self.estado.d["pedidos"] = {
+            "a": {"creado": viejo, "estado": "emitida", "tractor": "TR21", "batea": "BA15"},
+            "b": {"creado": viejo, "estado": "cancelado", "tractor": "TR21"},
+            "c": {"creado": datetime.now(G.ART).isoformat(), "estado": "nuevo", "tractor": "TR20"},
+        }
+        self.assertEqual(self.estado.podar(), 1)
+        self.assertEqual(sorted(self.estado.d["pedidos"]), ["a", "c"])
 
 
 class TestPreguntarEjes(unittest.TestCase):
