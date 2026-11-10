@@ -135,6 +135,32 @@ class TestTelegram(unittest.TestCase):
         tg._llamar = falla
         self.assertIsNone(tg.responder_boton("q1"))
 
+    def test_getupdates_reintenta_si_la_red_corta(self):
+        """Un corte de red (ConnectionResetError) no debe tumbar la corrida: se reintenta."""
+        import urllib.error
+        from unittest import mock
+        from bot.telegram import Telegram
+        tg = Telegram("x")
+        llamadas = []
+        def corta_una_vez(metodo, **k):
+            llamadas.append(metodo)
+            if len(llamadas) == 1:
+                raise urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
+            return [{"update_id": 1}]
+        tg._llamar = corta_una_vez
+        with mock.patch("bot.telegram.time.sleep"):
+            self.assertEqual(tg.novedades(0), [{"update_id": 1}])
+        self.assertEqual(len(llamadas), 2)
+
+    def test_getupdates_se_rinde_tras_los_intentos(self):
+        import urllib.error
+        from unittest import mock
+        from bot.telegram import Telegram
+        tg = Telegram("x")
+        tg._llamar = lambda metodo, **k: (_ for _ in ()).throw(urllib.error.URLError("caido"))
+        with mock.patch("bot.telegram.time.sleep"), self.assertRaises(urllib.error.URLError):
+            tg.novedades(0)
+
 
 class TestPedidos(unittest.TestCase):
     def test_origen_y_destino(self):

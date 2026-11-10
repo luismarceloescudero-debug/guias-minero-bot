@@ -24,9 +24,17 @@ class Telegram:
             # El token va en la URL: no se incluye en el error.
             raise RuntimeError(f"Telegram {metodo}: HTTP {e.code} {e.read()[:200]!r}") from None
 
-    def novedades(self, offset, espera=0):
-        return self._llamar("getUpdates", espera_http=espera + 15, offset=offset, timeout=espera,
-                            allowed_updates=["message", "callback_query"])
+    def novedades(self, offset, espera=0, intentos=3):
+        """getUpdates se puede repetir sin riesgo: el offset evita duplicados. Si la red corta
+        (Connection reset, timeout), reintenta en vez de tumbar la corrida (visto el 10/11)."""
+        for intento in range(1, intentos + 1):
+            try:
+                return self._llamar("getUpdates", espera_http=espera + 15, offset=offset, timeout=espera,
+                                    allowed_updates=["message", "callback_query"])
+            except (urllib.error.URLError, OSError):
+                if intento == intentos:
+                    raise
+                time.sleep(2 * intento)
 
     def enviar(self, chat_id, texto, responder_a=None, botones=None):
         markup = None
