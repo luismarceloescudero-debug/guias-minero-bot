@@ -965,14 +965,14 @@ class TestFlotaPartida(unittest.TestCase):
         self.assertNotIn("DNI", tractores)
         self.assertIn("ejes", bateas)
         self.assertIn("BA15", bateas)
-        self.assertIn("DNI", choferes)
+        self.assertIn("90000002 CHOFER EJEMPLO 2", choferes)
         self.assertNotIn("BA15", choferes)
 
     def test_todo_junta_las_tres_partes(self):
         t = self.flota("todo")
         self.assertIn("TR21", t)
         self.assertIn("BA15", t)
-        self.assertIn("DNI", t)
+        self.assertIn("90000002 CHOFER EJEMPLO 2", t)
 
     def test_choferes_marca_quien_no_esta_en_telegram(self):
         self.assertIn("sin Telegram", self.flota("choferes"))
@@ -1437,7 +1437,7 @@ class TestChoferDaElAlta(unittest.TestCase):
 
     def test_choferes_solo_da_la_lista(self):
         self.bot.procesar(msg(ADMIN, "/choferes"))
-        self.assertIn("(DNI 90000001)", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertIn("• 90000001 CHOFER EJEMPLO 1", self.tg.a(ADMIN)[-1]["texto"])
         self.bot.procesar(msg(ADMIN, "/tractores"))
         self.assertIn("TR20", self.tg.a(ADMIN)[-1]["texto"])
 
@@ -1547,3 +1547,68 @@ class TestConjuntosProbables(unittest.TestCase):
 
     def test_sin_historial_usa_la_flota(self):
         self.assertEqual(self.bot._chofer_probable("TR20")["dni"], "90000001")
+
+
+class TestCargaRapida(unittest.TestCase):
+    """Pedido de Marcelo (11/11): cargar choferes, tractores, bateas, direcciones y canteras de un saque."""
+    setUp, tearDown, alta = TestFlujo.setUp, TestFlujo.tearDown, TestFlujo.alta
+
+    def ultimo(self):
+        return self.tg.a(ADMIN)[-1]["texto"]
+
+    def test_lista_de_choferes_quedan_con_el_alta(self):
+        self.bot.procesar(msg(ADMIN, "/Equipo/Choferes\n14256389 Pepe Honguito\nJuana Perez 20.111.222\nsolo nombre"))
+        texto = self.ultimo()
+        self.assertIn("✅ 2 choferes cargados", texto)
+        self.assertIn("• 14256389 PEPE HONGUITO", texto)
+        self.assertIn("solo nombre → falta el DNI", texto)
+        self.assertIn("en condiciones de pedir guías", texto)
+        self.bot.procesar(msg(CHOFER, "/alta 20111222"))
+        self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "20111222")
+        self.bot.procesar(msg(ADMIN, "/Equipo/Choferes"))  # sola, la lista con DNI + nombre
+        self.assertIn("• 14256389 PEPE HONGUITO · sin tractor · alta lista, falta su /alta", self.ultimo())
+        self.bot.procesar(msg(ADMIN, "/deshacer"))  # la lista entera
+        self.assertIn("la lista de 2", self.ultimo())
+        self.assertFalse(any(c["dni"] == "14256389" for c in self.bot.flota["choferes"]))
+
+    def test_lista_de_tractores_y_bateas(self):
+        self.bot.procesar(msg(ADMIN, "/Flota/Tractores\nTR40 AC999ZZ 3\nTR41 AC998ZZ"))
+        self.assertEqual(self.bot.flota["tractores"]["TR40"]["dominio"], "AC999ZZ")
+        self.assertNotIn("TR41", self.bot.flota["tractores"])
+        self.assertIn("TR41 AC998ZZ → faltan los ejes", self.ultimo())
+        self.bot.procesar(msg(ADMIN, "/flota bateas\nBA30 AB300CD 3\nBA31 AB301CD 2"))
+        self.assertEqual((self.bot.flota["bateas"]["BA31"], self.bot.flota["ejes_bateas"]["BA31"]), ("AB301CD", 2))
+        self.bot.procesar(msg(ADMIN, "/Flota/Tractores"))
+        self.assertIn("TR40 (AC999ZZ)", self.ultimo())
+
+    def test_pedido_de_marcelo_con_chofer_nuevo(self):
+        self.bot.procesar(msg(ADMIN, "/alta 90000001"))  # Marcelo vinculado como chofer, como en la realidad
+        self.bot.procesar(msg(ADMIN, "guia a San Martin, Pepe Honguito 14256389 TR32 BA20", 70))
+        self.assertIn({"nombre": "PEPE HONGUITO", "dni": "14256389"}, self.bot.flota["choferes"])
+        self.assertIn("14256389", self.estado.d["altas_listas"])
+        p = self.estado.d["pedidos"][f"{ADMIN}:70"]
+        self.assertEqual((p["dni"], p["tractor"], p["batea"]), ("14256389", "TR32", "BA20"))
+
+    def test_un_chofer_no_carga_choferes_en_su_pedido(self):
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guia a San Martin, Pepe Honguito 14256389 TR32 BA20", 71))
+        self.assertFalse(any(c["dni"] == "14256389" for c in self.bot.flota["choferes"]))
+
+    def test_direccion_nueva(self):
+        self.bot.procesar(msg(ADMIN, "/direcciones Obra Maipú; Ruta 60 Km 5, Maipú"))
+        lugar = self.bot.flota["lugares"]["obra_maipu"]
+        self.assertEqual((lugar["depto"], lugar["direccion"]), ("Maipú", "Ruta 60 Km 5, Maipú, Mendoza"))
+        self.assertIn("✅ Dirección cargada: Obra Maipú", self.ultimo())
+        self.assertEqual(interpretar("guia a obra maipu TR21 BA15", self.bot.flota).destino, "obra_maipu")
+        self.bot.procesar(msg(CHOFER, "/direcciones Otra; Calle 1, Maipú"))  # un chofer solo las ve
+        self.assertNotIn("otra", self.bot.flota["lugares"])
+
+    def test_cantera_cargada_entra_sin_aprobar(self):
+        self.bot.procesar(msg(ADMIN, "/cantera Frettes Hnos S.A cuit 30-6458975-5"))
+        self.assertIn("no es válido", self.ultimo())  # 10 números: le falta uno
+        self.bot.procesar(msg(ADMIN, "/cantera 30-71234567-1 Piedras Zonda S.A."))
+        self.assertIn("✅ Cantera cargada: PIEDRAS ZONDA S.A.", self.ultimo())
+        self.assertEqual(interpretar("guia de piedras zonda a tunuyan", self.bot._flota_con_canteras()).cantera, "piedras")
+        self.bot.procesar(msg(5000, "/alta 30-71234567-1 PIEDRAS ZONDA S.A."))
+        self.assertIn("Desde ahora te llegan acá los pedidos", self.tg.a(5000)[-1]["texto"])
+        self.assertEqual(self.estado.d["canteras"]["piedras"]["uid"], 5000)

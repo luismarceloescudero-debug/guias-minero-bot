@@ -32,6 +32,11 @@ AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, 
                "Para probar vos mismo: /alta <DNI de la lista> (hacés de chofer) y "
                "/alta <CUIT> <razón social> (hacés de cantera, ej. Frettes).\n"
                "En un grupo: agregame y mandá /grupo ahí.\n"
+               "Carga rápida: /Equipo/Choferes, /Flota/Tractores o /Flota/Bateas con una línea por cada uno "
+               "(14256389 PEPE HONGUITO · TR32 AF878MF 3 · BA20 AE933RF 3); solos, dan la lista. Los choferes quedan "
+               "con el alta aprobada. En tu pedido, un chofer nuevo con nombre y DNI se carga solo "
+               "(guia a San Martin, Pepe Honguito 14256389 TR32 BA20).\n"
+               "/direcciones Obra Maipú; Ruta 60 Km 5, Maipú (destino nuevo) · /cantera 30-12345678-9 FRETTES HNOS S.A.\n"
                "Ayudantes: /permiso Torres todo · /permiso Torres chofer tractor alta · /permiso Torres nada · "
                "/permisos (la lista). Al ayudante se lo nombra si ya está dado de alta, o con su ID de Telegram "
                "(lo ve mandándome /id).")
@@ -63,7 +68,8 @@ MENU_ADMIN = MENU_TODOS + [("estado", "Modo, guías de hoy y pedidos pendientes"
 PERMISOS = {"alta": (), "chofer": ("/chofer", "/choferes"), "tractor": ("/tractor", "/tractores"),
             "batea": ("/batea", "/bateas"), "baja": ("/baja",), "conjunto": ("/conjunto",),
             "flota": ("/flota",), "deshacer": ("/deshacer",), "parejas": ("/parejas",), "estado": ("/estado",),
-            "pausa": ("/pausa", "/seguir"), "pdf": ("/pdf",), "prueba": ("/prueba",)}
+            "pausa": ("/pausa", "/seguir"), "pdf": ("/pdf",), "prueba": ("/prueba",),
+            "direcciones": (), "cantera": ()}  # /direcciones con datos y /cantera con datos: cargar
 PERMISO_DE = {c: k for k, cmds in PERMISOS.items() for c in cmds}
 MENU_ADMIN = MENU_ADMIN + [("permiso", "Dar permisos a un ayudante: /permiso Torres chofer alta"),
                            ("permisos", "Quién ayuda y con qué")]
@@ -369,6 +375,8 @@ class Bot:
             if n:
                 return self._ejes_pendientes(chat, int(n.group(1)))
 
+        if uid == self.admin and privado:
+            self._chofer_nuevo_en_pedido(chat, texto)
         dni = self.estado.d["choferes"].get(str(uid))
         if not dni:
             if not privado:
@@ -430,13 +438,25 @@ class Bot:
         self._avanzar(p)
 
     def _comando(self, uid, chat, texto, m, privado):
-        cmd, _, arg = texto.partition(" ")
+        cmd, arg = (re.match(r"(\S+)\s*(.*)", texto, re.S).groups())
         cmd = cmd.split("@")[0].lower()
+        if "/" in cmd[1:]:  # /Flota/Tractores, /Equipo/Choferes: lo de después de la barra es el primer dato
+            partes = cmd[1:].split("/")
+            cmd, arg = "/" + partes[0], " ".join(x for x in partes[1:] if x) + ("\n" + arg if arg else "")
+        if cmd == "/equipo":
+            cmd = "/flota"
+        if cmd == "/flota":  # /flota tractores + una lista abajo = cargar esa lista
+            que, _, resto = arg.strip().partition("\n")
+            plural = {"tractores": "/tractores", "bateas": "/bateas", "choferes": "/choferes"}.get(normalizar(que))
+            if plural and resto.strip():
+                cmd, arg = plural, resto
         if cmd == "/id":
             return self.tg.enviar(chat, f"Tu ID de Telegram es {uid}")
         if cmd == "/mejora":
             return self._mejora(uid, chat, arg, m)
         if cmd in ("/direcciones", "/mapa", "/mapas"):
+            if arg.strip() and privado and self.puede(uid, "direcciones"):
+                return self._lugar_nuevo(uid, chat, arg)
             return self._direcciones(chat, m if privado else None)
         if not privado:
             if cmd in ("/alta", "/cantera", "/start"):
@@ -447,6 +467,8 @@ class Bot:
             return self.tg.enviar(chat, "Hola! Soy el bot de guías de Hormiserv.\n" + AYUDA_ALTA +
                                   "\nDespués, los choferes piden la guía así: guía a San Martín TR21 BA15\n"
                                   + AYUDA_MAPAS + "\n" + AYUDA_MEJORA)
+        if cmd == "/cantera" and arg.strip() and self.puede(uid, "cantera"):
+            return self._cantera_nueva(uid, chat, arg)
         if cmd in ("/alta", "/cantera"):
             return self._alta(uid, chat, arg, m)
         if cmd in ("/permiso", "/permisos") and uid == self.admin:
@@ -463,6 +485,8 @@ class Bot:
             if not arg.strip():  # sola, la lista; con datos, como /chofer, /tractor o /batea
                 return self.tg.enviar(chat, self._texto_flota(cmd[1:]))
             cmd = {"/choferes": "/chofer", "/tractores": "/tractor", "/bateas": "/batea"}[cmd]
+        if cmd in ("/chofer", "/tractor", "/batea") and len([x for x in arg.splitlines() if x.strip()]) > 1:
+            return self._carga_masiva(uid, chat, cmd, [x for x in arg.splitlines() if x.strip()])
         if cmd in ("/flota", "/conjunto", "/batea", "/baja", "/tractor", "/chofer"):
             return self._propios(chat, cmd, arg, uid)
         if cmd == "/deshacer":
@@ -626,6 +650,160 @@ class Bot:
         self.estado.d["altas_listas"][dni] = datetime.now(G.ART).isoformat(timespec="minutes")
         return f" y con el alta aprobada: cuando mande /alta {dni} entra directo, sin que lo apruebes."
 
+    # ---------- carga rápida: listas, chofer nuevo en un pedido, direcciones y canteras ----------
+
+    def _carga_masiva(self, uid, chat, cmd, lineas):
+        """/Equipo/Choferes, /Flota/Tractores o /Flota/Bateas con una línea por cada uno. Carga las que
+        se entienden, dice cuáles no, y los choferes quedan con el alta aprobada."""
+        lote = datetime.now(G.ART).isoformat(timespec="seconds")
+        cargados, mal = [], []
+        for linea in lineas:
+            cambio, error = self._leer_linea(cmd, linea)
+            if error:
+                mal.append(f"• {linea.strip()} → {error}")
+                continue
+            cambio.update(cuando=lote[:16], lote=lote)
+            if uid != self.admin:
+                cambio["por"] = uid
+            self.estado.d["flota_cambios"].append(cambio)
+            self.flota = aplicar_cambios(self.flota_base, self.estado.d["flota_cambios"])
+            if cmd == "/chofer":
+                ya = " (ya tenía Telegram)" if self._alta_por_chofer(cambio["dni"]).startswith(" y dado") else ""
+                cargados.append(f"• {cambio['dni']} {cambio['nombre']}{ya}")
+            elif cmd == "/tractor":
+                cargados.append(f"• {self._linea_tractor(cambio['tr'])}")
+            else:
+                cargados.append(f"• {cambio['ba']} {cambio['dominio']} · {cambio['ejes']} ejes")
+        self.estado.guardar()
+        que = {"/chofer": "choferes", "/tractor": "tractores", "/batea": "bateas"}[cmd]
+        partes = [f"✅ {len(cargados)} {que} cargados:" if cargados else f"No cargué ningún {que[:-2]}."] + cargados
+        if mal:
+            partes += ["", f"⚠️ No entendí {len(mal)} línea{'s' if len(mal) > 1 else ''} (no las cargué):"] + mal
+        if cmd == "/chofer" and cargados:
+            partes += ["", "Todos con el alta aprobada: ya están en condiciones de pedir guías. Solo tienen que "
+                           "abrir el bot y mandar /alta y su DNI (entran sin que los apruebes). Si alguno ya tenía "
+                           "Telegram, le avisé yo. Si algo quedó mal: /deshacer borra la lista entera."]
+        elif cargados:
+            partes += ["", "Si algo quedó mal: /deshacer borra la lista entera. Todo: /flota " + que]
+        texto = "\n".join(partes)
+        if uid != self.admin:
+            self.tg.enviar(self.admin, f"👷 {self._nombre_ayudante(uid)} cargó una lista:\n{texto}")
+        return self.tg.enviar(chat, texto)
+
+    def _leer_linea(self, cmd, linea):
+        """(cambio, error) de una línea de lista: «14256389 PEPE HONGUITO», «TR32 AF878MF 3» o
+        «BA20 AE933RF 3». Los ejes no se adivinan: de ellos sale el peso de la guía."""
+        t = linea.upper()
+        if cmd == "/chofer":
+            dni = re.search(r"\b\d{1,2}\.?\d{3}\.?\d{3}\b", t)
+            nombre = " ".join(re.sub(r"[^A-ZÁÉÍÓÚÜÑ ]+", " ", t).split())
+            if not dni or len(nombre.split()) < 2:
+                return None, "falta el DNI o el nombre y apellido (ej: 14256389 PEPE HONGUITO)"
+            return {"op": "chofer", "dni": re.sub(r"\D", "", dni.group(0)), "nombre": nombre}, None
+        interno = re.search(r"\b(TR|VL)\s*(\d{1,2})\b" if cmd == "/tractor" else r"\b(BA)\s*(\d{1,2})\b", t)
+        sin_internos = re.sub(r"\b(TR|VL|BA)\s*\d+", " ", t)
+        patente = next((w for w in re.findall(r"[A-Z0-9]+", sin_internos) if RE_PATENTE.match(w)), None)
+        sin_patentes = re.sub(r"[A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{3}", " ", sin_internos)
+        ejes = re.search(r"\b([2-9])\b" if cmd == "/tractor" else r"\b([1-4])\b", sin_patentes)
+        ejemplo = "TR32 AF878MF 3" if cmd == "/tractor" else "BA20 AE933RF 3"
+        if not interno or not patente:
+            return None, f"falta el interno o la patente (ej: {ejemplo})"
+        if not ejes:
+            return None, f"faltan los ejes al final (ej: {ejemplo})"
+        nombre = f"{interno.group(1)}{int(interno.group(2)):02d}"
+        if cmd == "/tractor":
+            return {"op": "tractor", "tr": nombre, "dominio": patente, "ejes": int(ejes.group(1))}, None
+        return {"op": "batea", "ba": nombre, "dominio": patente, "ejes": int(ejes.group(1))}, None
+
+    def _chofer_nuevo_en_pedido(self, chat, texto):
+        """Solo Marcelo: «guia a San Martin, Pepe Honguito 14256389 TR32 BA20» con un DNI que no está en la
+        flota carga al chofer (con el alta aprobada) y el pedido sigue con él. El nombre son las palabras
+        pegadas al DNI."""
+        if not (interpretar(texto, self._flota_con_canteras()) or Pedido()).pide_guia:
+            return None
+        for hallado in re.finditer(r"\b\d{1,2}\.?\d{3}\.?\d{3}\b", texto):
+            dni = re.sub(r"\D", "", hallado.group(0))
+            if chofer_por_dni(self.flota, dni):
+                continue
+            nombre = self._nombre_junto_al_dni(texto, hallado)
+            if len(nombre) < 2:
+                self.tg.enviar(chat, f"El DNI {dni} no está en la flota. Para cargarlo poné nombre y apellido "
+                               f"pegados al DNI, ej: Pepe Honguito {dni}")
+                return None
+            cambio = {"op": "chofer", "dni": dni, "nombre": " ".join(nombre).upper()}
+            self._guardar_cambio(chat, "/chofer", cambio, True)
+            return dni
+        return None
+
+    def _nombre_junto_al_dni(self, texto, hallado):
+        """Las palabras de antes del DNI (o, si no hay, las de después), sin cruzar una coma ni un
+        interno, un destino o una palabra del pedido."""
+        corte = {"guia", "a", "al", "para", "de", "desde", "hasta", "con", "chofer", "dni", "va", "maneja", "y",
+                 "lo", "la", "el", "en", "hacia", "por"}
+        corte |= {w for lugar in self.flota["lugares"].values() for a in lugar["alias"] for w in normalizar(a).split()}
+        corte |= {w for c in self._canteras().values() for a in c["alias"] for w in normalizar(a).split()}
+
+        def tomar(palabras):
+            nombre = []
+            for w in palabras:
+                limpio = normalizar(w)
+                if (not re.fullmatch(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ'.-]{2,}", w) or limpio in corte
+                        or re.fullmatch(r"(tr|vl|ba)\d*", limpio) or len(nombre) == 4):
+                    break
+                nombre.append(w.strip(".").upper())
+            return nombre
+
+        antes = re.split(r"[,;\n]", texto[:hallado.start()])[-1].split()
+        nombre = list(reversed(tomar(reversed(antes))))
+        if len(nombre) < 2:
+            nombre = tomar(re.split(r"[,;\n]", texto[hallado.end():])[0].split())
+        return nombre
+
+    def _lugar_nuevo(self, uid, chat, arg):
+        """/direcciones Nombre; dirección, departamento — un destino nuevo (o corrige uno, por el nombre)."""
+        nombre, _, direccion = arg.replace("\n", ";").partition(";")
+        nombre, direccion = " ".join(nombre.split()), " ".join(direccion.split()).strip(" ;")
+        piezas = [x.strip() for x in direccion.split(",") if x.strip()]
+        provincias = {"mendoza", "san juan", "san luis", "neuquen", "la rioja", "cordoba"}
+        provincia = piezas.pop() if piezas and normalizar(piezas[-1]) in provincias else "Mendoza"
+        if not nombre or len(piezas) < 2:
+            return self.tg.enviar(chat, "Así: /direcciones Nombre; dirección, departamento\n"
+                                  "Ej: /direcciones Obra Maipú; Ruta 60 Km 5, Maipú")
+        clave = normalizar(nombre).replace(" ", "_")
+        alias = list(dict.fromkeys([normalizar(nombre), re.sub(r"^(planta|obra|cantera) ", "", normalizar(nombre))]))
+        ajeno = next((self._lugar(k) for k, lugar in self.flota["lugares"].items() if k != clave
+                      and set(alias) & {normalizar(a) for a in lugar["alias"]}), None)
+        if ajeno:
+            return self.tg.enviar(chat, f"«{nombre}» se confunde con {ajeno}: usá otro nombre.")
+        cambio = {"op": "lugar", "clave": clave, "nombre": nombre, "alias": alias, "provincia": provincia,
+                  "depto": piezas[-1], "direccion": ", ".join(piezas + [provincia]), "buscar": [piezas[0].upper()]}
+        return self._guardar_cambio(chat, "/direcciones", cambio, clave not in self.flota["lugares"], uid)
+
+    def _cantera_nueva(self, uid, chat, arg):
+        """/cantera 30-12345678-9 FRETTES HNOS S.A. (o la razón social primero): la deja cargada y aprobada."""
+        numero, razon_social = leer_identificacion(arg)
+        if not numero:
+            hallado = re.search(r"\d[\d .\-]{8,}\d", arg)
+            numero = re.sub(r"\D", "", hallado.group(0)) if hallado else ""
+            razon_social = re.sub(r"\bcuit\b:?", " ", arg.replace(hallado.group(0), " ") if hallado else arg,
+                                  flags=re.I)
+        razon_social = " ".join(razon_social.upper().split()).strip(" ,-")
+        if len(numero) != 11 or not cuit_valido(numero):
+            return self.tg.enviar(chat, f"El CUIT {formatear_cuit(numero) if len(numero) == 11 else numero} no es "
+                                  "válido (son 11 números y el último es el verificador): revisalo.\n"
+                                  "Así: /cantera 30-12345678-9 FRETTES HNOS S.A.")
+        de_lugares = {w for lugar in self.flota["lugares"].values() for a in lugar["alias"] for w in normalizar(a).split()}
+        alias = [a for a in alias_de_razon_social(razon_social) if a not in de_lugares]
+        if not alias:
+            return self.tg.enviar(chat, "Mandame la razón social junto al CUIT, ej: /cantera 30-12345678-9 FRETTES HNOS S.A.")
+        clave = next((k for k, v in self._canteras().items()
+                      if v.get("cuit") == numero or set(alias) & {normalizar(a) for a in v["alias"]}), alias[0])
+        cambio = {"op": "cantera", "clave": clave, "nombre": razon_social.title(), "alias": alias,
+                  "cuit": numero, "razon_social": razon_social}
+        if not any(v.get("cuit") == numero for v in self.estado.d["canteras"].values()):
+            self.estado.d["altas_listas"][f"cuit:{numero}"] = datetime.now(G.ART).isoformat(timespec="minutes")
+        return self._guardar_cambio(chat, "/cantera", cambio, True, uid)
+
     def _parejas(self, chat, arg=""):
         """Cuenta los viajes de cada conjunto tractor+batea y propone los que conviene registrar como
         propios en Mis Camiones. La web no deja repetir una batea con otro tractor, así que cada
@@ -697,10 +875,15 @@ class Bot:
             return self.tg.enviar(chat, ("Listo, cancelé el cambio que estaba esperando los ejes."
                                          if pendiente else "No hay ningún cambio de flota para deshacer."))
         c = cambios.pop()
+        lote = [c]
+        while c.get("lote") and cambios and cambios[-1].get("lote") == c["lote"]:  # la lista entera
+            lote.insert(0, cambios.pop())
         self.flota = aplicar_cambios(self.flota_base, cambios)
         self.estado.guardar()
         quedan = f"Quedan {len(cambios)} cambios guardados." if cambios else "No queda ningún cambio guardado."
-        return self.tg.enviar(chat, f"↩️ Deshecho: {self._describir_cambio(c)}\n{quedan} Todo: /flota todo")
+        que = (self._describir_cambio(c) if len(lote) == 1 else
+               f"la lista de {len(lote)}: " + "; ".join(self._describir_cambio(x) for x in lote))
+        return self.tg.enviar(chat, f"↩️ Deshecho: {que}\n{quedan} Todo: /flota todo")
 
     @staticmethod
     def _describir_cambio(c):
@@ -709,7 +892,9 @@ class Bot:
                   "batea": lambda: f"la batea {c['ba']} ({c['dominio']})",
                   "baja": lambda: f"la baja de la batea {c['ba']}",
                   "tractor": lambda: f"el tractor {c['tr']} ({c.get('dominio') or 'sin patente'})",
-                  "conjunto": lambda: f"el chofer del tractor {c['tr']}"}
+                  "conjunto": lambda: f"el chofer del tractor {c['tr']}",
+                  "lugar": lambda: f"la dirección {c['nombre']}",
+                  "cantera": lambda: f"la cantera {c['razon_social']}"}
         hacer = textos.get(c.get("op"))
         return (hacer() if hacer else f"el cambio «{c.get('op')}»") + cuando
 
@@ -736,6 +921,16 @@ class Bot:
             ya = any(x.get("op") == "chofer" and x["dni"] == c["dni"] for x in self.estado.d["flota_cambios"][:-1]) \
                 or chofer_por_dni(self.flota_base, c["dni"])
             return f"✅ Chofer {'corregido' if ya else 'agregado'}: {c['nombre']} (DNI {c['dni']})"  # + el alta
+        if cmd == "/direcciones":
+            mapa = self._mapa(c["clave"])
+            return (f"✅ Dirección {'corregida' if not nuevo else 'cargada'}: {c['nombre']} — {c['direccion']} "
+                    f"(depto. {c['depto']}).{chr(10) + mapa if mapa else ''}\nLos choferes la nombran: "
+                    f"{', '.join(c['alias'])}. Ojo: hasta que haya una guía a ese lugar, la primera te la consulto "
+                    "para hacerla a mano (el bot copia los datos de la última guía).")
+        if cmd == "/cantera":
+            return (f"✅ Cantera cargada: {c['razon_social']} (CUIT {formatear_cuit(c['cuit'])}). Los choferes la "
+                    f"nombran: {', '.join(c['alias'])}. Cuando la cantera mande /alta {formatear_cuit(c['cuit'])} "
+                    f"{c['razon_social']}, entra sin que la apruebes.")
         mis_camiones = ("\nPara que salga como propio en la guía, cargalo también en Mis Camiones del sistema "
                         "(si no, sale como terceros). Todo: /flota")
         if cmd == "/batea":
@@ -768,16 +963,13 @@ class Bot:
                 lineas.append("Dadas de baja: " + ", ".join(sorted(f["bateas_de_baja"])))
             return "\n".join(lineas)
         if q.startswith("chof"):
-            suyos = {}
-            for k, tr in f["tractores"].items():
-                if tr.get("chofer"):
-                    suyos.setdefault(tr["chofer"], []).append(k)
             dados = {v for v in self.estado.d["choferes"].values()}
             lineas = []
             for c in sorted(f["choferes"], key=lambda c: c["nombre"]):
-                sus = ", ".join(sorted(suyos.get(c["dni"], []))) or "sin tractor fijo"
-                lineas.append(f"• {c['nombre'].title()} (DNI {c['dni']}) · {sus}"
-                              f"{'' if c['dni'] in dados else ' · sin Telegram'}")
+                sus = ", ".join(self._tractores_probables(c["dni"])) or "sin tractor"
+                estado = ("" if c["dni"] in dados else " · alta lista, falta su /alta"
+                          if c["dni"] in self.estado.d["altas_listas"] else " · sin Telegram")
+                lineas.append(f"• {c['dni']} {c['nombre'].upper()} · {sus}{estado}")
             return "\n".join(lineas)
         if q.startswith("tod"):
             return "\n".join([self._texto_flota("tractores"), "", self._texto_flota("bateas"), "",
@@ -993,6 +1185,13 @@ class Bot:
             return self.tg.enviar(chat, f"✅ Listo, para probar recibís vos los pedidos de {texto_cuit}. "
                                   "Respondé sobre cada pedido con la guía (link, PDF o foto).")
         usuario = m["from"].get("username") or m["from"].get("first_name", "")
+        if self.estado.d["altas_listas"].pop(f"cuit:{cuit}", None):  # la cargaron con /cantera: ya aprobada
+            self.estado.d["canteras"][clave] = datos
+            self.tg.enviar(self.admin, f"Alta: {texto_cuit} entró con la cuenta de Telegram «{usuario}» "
+                           "(la habían cargado con /cantera).")
+            return self.tg.enviar(chat, f"✅ Listo! Desde ahora te llegan acá los pedidos de guía de Hormiserv para "
+                                  f"{razon_social}. Respondé sobre cada pedido con la guía (link, PDF o foto) y se la "
+                                  "paso al chofer.")
         self.estado.d["altas_cantera"][str(uid)] = dict(datos, clave=clave, chat=chat)
         conocida = "" if clave in (self.flota.get("canteras") or {}) else "\n(Es una cantera nueva para el bot.)"
         for a in self._con_permiso("alta"):
