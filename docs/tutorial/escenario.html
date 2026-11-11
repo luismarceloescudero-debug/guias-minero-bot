@@ -378,7 +378,8 @@ function burbuja(m) {
     g.appendChild(d);
     return g;
   }
-  d.innerHTML = (m.foto ? '<div class="foto">' + QR_SVG + '</div>' : '') + esc(m.txt) +
+  var foto = typeof m.foto === "string" ? m.foto : QR_SVG;  // el QR personal viene armado; true = el del bot
+  d.innerHTML = (m.foto ? '<div class="foto">' + foto + '</div>' : '') + esc(m.txt) +
     (m.link ? '\n<span class="link' + (m.toca_link ? ' toca' : '') + '">' + esc(m.link) + '</span>' : '') + HORA;
   g.appendChild(d);
   if (m.botones) {
