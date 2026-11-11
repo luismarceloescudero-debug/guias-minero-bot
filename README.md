@@ -259,8 +259,7 @@ escribiendo a mano como antes. Con una cantera de terceros el origen es la cante
 ## Videos tutoriales
 
 Dos videos verticales con el mismo dibujo que el flyer «Guía Fácil Hormiserv» y voz en off argentina
-(datos inventados). El camión tiene la silueta parecida a la de verdad —parabrisas, ventanilla, puerta,
-espejo, faro, parrilla, estribo, escape atrás de la cabina, patas de apoyo y los refuerzos de la batea— y
+(datos inventados). El camión copia el de verdad —Mercedes-Benz Axor con batea Randon, ver abajo— y
 **la cantidad de ejes se respeta en cada escena**: el tractor lleva uno adelante y el resto atrás, y la
 batea los lleva todos atrás. La ficha de un tractor dibuja solo el tractor; la de una batea, solo la batea:
 
@@ -286,10 +285,15 @@ python docs/tutorial/hacer_videos.py ../tutorial choferes   # uno solo
 ```
 
 `docs/tutorial/escenario.html` es el dibujo (copia del flyer); el script lo filma cuadro por cuadro.
-El camión está dibujado a partir de las fotos de la flota (Marcelo, 06/11): tractor de cabina
-adelantada (sin trompa), tándem trasero pegado a la cabina y con rueda doble, batea Randon más
-alta adelante, con escalera, guardabarros y el tren de ejes neumático (los fuelles entre el eje y
-el chasis). La cantidad de ejes del tractor y de la batea se respeta en cada escena.
+El camión está redibujado (11/11) a partir de las fotos del TR21 y la BA15 que pasó Marcelo: el
+tractor es un Mercedes-Benz Axor 2541 de cabina alta (franja oscura del techo, ventanilla, panel de
+la litera, franjas grises en la puerta, parte baja gris con el pasarruedas, estribos, espejo y
+tanque de combustible) y la batea una Randon volcadora de caja redondeada con costillas, baranda,
+frente inclinado con el pistón y la escalera, chasis oscuro, guardabarros gris y patas de apoyo.
+Sigue la idea del flyer: tractor blanco con contorno negro, batea gris e internos en negro. Se probó
+generar el camión con IA (Cloudflare Workers AI, FLUX): sale lindo pero de tres cuartos, con otra
+batea y otros ejes, así que quedó solo como guía de estilo y el dibujo sigue siendo SVG a mano.
+La cantidad de ejes del tractor y de la batea se respeta en cada escena.
 Necesita `ffmpeg` e internet (letras de Google Fonts y la voz `es-AR-TomasNeural`). Los MP4 no se suben al repo.
 El render va en dos tiempos: primero los cuadros a disco con el navegador, y recién después ffmpeg
 con el navegador ya cerrado. Con los dos abiertos a la vez una máquina de 8 GB se queda sin memoria

@@ -165,27 +165,31 @@ p { margin: 0; }
 <body>
 <div id="escena"></div>
 <script>
-// El camión del flyer, dibujado a partir de las fotos de la flota (Marcelo, 06/11): el tractor es
-// de cabina adelantada (sin trompa, el parabrisas arranca arriba de la parrilla), el tándem trasero
-// va pegado a la cabina y con rueda doble, y la batea Randon tiene la caja más alta adelante,
-// escalera, guardabarros y el tren de ejes neumático, con sus fuelles entre el eje y el chasis.
+// El camión del flyer, redibujado a partir de las fotos del TR21 (Mercedes-Benz Axor 2541) y la
+// BA15 (Randon de 3 ejes) que pasó Marcelo el 11/11: cabina alta con la franja oscura del techo,
+// ventanilla, panel de la litera, franjas grises en la puerta, parte baja gris con el pasarruedas,
+// estribos adelante, espejo y tanque de combustible; batea volcadora de caja redondeada con
+// costillas verticales, baranda superior, frente inclinado con el pistón (negro, tapa amarilla) y
+// la escalera, chasis oscuro, guardabarros gris sobre el tren de ejes y patas de apoyo.
+// Sigue la idea del flyer: tractor BLANCO con contorno negro, batea GRIS, internos en NEGRO.
 // Mira a la derecha, así que la batea queda a la izquierda.
 // LOS EJES SE RESPETAN: el tractor lleva 1 adelante y el resto atrás; la batea, todos juntos atrás.
-var GRIS_BATEA = "#e9e9ea", GRIS_BORDE = "#cfcfd2", TINTA = "#1b1b1b", VIDRIO = "#dff1fb";
+var GRIS_BATEA = "#e9e9ea", GRIS_BORDE = "#cfcfd2", TINTA = "#1b1b1b", VIDRIO = "#dff1fb",
+    GRIS_CABINA = "#b8bbc2", GRIS_OSCURO = "#4a4d55", CHASIS = "#3f4148", GUARDA = "#8e9097";
 
-// Ejes del tractor (2 o 3): uno adelante, bajo la cabina, y el tándem justo detrás, bien junto.
+// Ejes del tractor (2 o 3): uno adelante, bajo la puerta, y el tándem atrás, bien junto.
 function ejesTractor(n) {
   n = Math.max(2, Math.min(3, n || 3));
-  var traseros = n - 1, paso = 25, xs = [283];
-  for (var i = 0; i < traseros; i++) xs.push(207 - (traseros - 1) * paso / 2 + i * paso);
+  var traseros = n - 1, paso = 25, xs = [272];
+  for (var i = 0; i < traseros; i++) xs.push(192 - (traseros - 1) * paso / 2 + i * paso);
   return xs;
 }
 
 // Ejes de la batea (2 a 4): todos juntos atrás, que en este dibujo es la izquierda.
 function ejesBatea(n) {
   n = Math.max(2, Math.min(4, n || 3));
-  var paso = 25, xs = [];
-  for (var i = 0; i < n; i++) xs.push(42 + i * paso);
+  var paso = 26, xs = [];
+  for (var i = 0; i < n; i++) xs.push(44 + i * paso);
   return xs;
 }
 
@@ -204,62 +208,95 @@ function camion(clase, caja, tr, ba, nTr, nBa, parte) {
   tr = tr || "TR21"; ba = ba || "BA15";
   var conBatea = parte !== "tractor", conTractor = parte !== "batea";
   var xsTr = conTractor ? ejesTractor(nTr) : [], xsBa = conBatea ? ejesBatea(nBa) : [];
-  var piedras = '<circle cx="58" cy="40" r="14" fill="#9a8a7b"/><circle cx="90" cy="34" r="18" fill="#b3a393"/>' +
-    '<circle cx="126" cy="31" r="16" fill="#8d7d6e"/><circle cx="162" cy="28" r="14" fill="#a89786"/>' +
-    '<circle cx="108" cy="21" r="11" fill="#9a8a7b"/>';
-  // Escape vertical detrás de la cabina, con el humo
-  var escape = '<circle class="humo" cx="201" cy="4" r="9" fill="#c9c2cc"/>' +
-    '<circle class="humo b" cx="201" cy="4" r="9" fill="#c9c2cc"/>' +
-    '<rect x="197" y="6" width="8" height="30" rx="3" fill="#fff" stroke="' + TINTA + '" stroke-width="3"/>';
-  // Batea volcadora Randon: más alta adelante que atrás, borde reforzado, refuerzos verticales,
-  // la escalera del lado del tractor y el guardabarros sobre el tren de ruedas.
-  var guarda = xsBa.length
-    ? '<path d="M' + (xsBa[0] - 20) + ' 101 q' + ((xsBa[xsBa.length - 1] - xsBa[0]) / 2 + 20) + ' -16 ' +
-      (xsBa[xsBa.length - 1] - xsBa[0] + 40) + ' 0" fill="none" stroke="' + TINTA + '" stroke-width="3" opacity="0.55"/>'
-    : "";
-  var batea = '<polygon points="14,50 204,30 204,96 24,96" fill="' + GRIS_BATEA + '" stroke="' + TINTA + '" stroke-width="5" stroke-linejoin="round"/>' +
-    '<polygon points="13,44 205,24 205,33 13,53" fill="' + GRIS_BORDE + '" stroke="' + TINTA + '" stroke-width="3" stroke-linejoin="round"/>' +
-    '<path d="M62 45 L62 93 M110 40 L110 94 M158 35 L158 95" stroke="' + TINTA + '" stroke-width="3" opacity="0.3"/>' +
-    '<path d="M196 28 v62 M186 28 v62 M187 38 h8 M187 50 h8 M187 62 h8 M187 74 h8" stroke="' + TINTA + '" stroke-width="2.5" opacity="0.55"/>' +
-    '<text x="108" y="80" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="32" fill="' + TINTA + '">' + esc(ba) + '</text>';
-  // Chasis, patas de apoyo, paragolpes trasero y la suspensión neumática
-  var x0 = conBatea ? 12 : 196, x1 = conTractor ? 302 : 212;
-  var chasis = '<rect x="' + x0 + '" y="96" width="' + (x1 - x0) + '" height="9" rx="4" fill="#fff" stroke="' + TINTA + '" stroke-width="3"/>' +
-    (conBatea ? '<rect x="168" y="104" width="7" height="16" rx="2" fill="#fff" stroke="' + TINTA + '" stroke-width="3"/>' +
-                '<rect x="10" y="103" width="9" height="14" rx="3" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' : '');
-  // Cabina adelantada: frente plano, parabrisas grande y recto, ventanilla de la puerta, espejo,
-  // parrilla, paragolpes con los dos faros y el estribo. No tiene trompa.
-  var cabina = '<path d="M206 20 h84 q10 0 10 10 v66 h-94 z" fill="#fff" stroke="' + TINTA + '" stroke-width="3" stroke-linejoin="round"/>' +
-    '<polygon points="252,28 291,26 295,58 252,58" fill="' + VIDRIO + '" stroke="' + TINTA + '" stroke-width="2.5" stroke-linejoin="round"/>' +
-    '<rect x="213" y="28" width="33" height="26" rx="3" fill="' + VIDRIO + '" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<path d="M249 26 v62" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<rect x="236" y="59" width="9" height="4" rx="2" fill="' + TINTA + '"/>' +
-    '<path d="M296 34 h6" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<rect x="301" y="24" width="6" height="19" rx="2" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<rect x="254" y="64" width="42" height="17" rx="3" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<path d="M257 69.5 h36 M257 75.5 h36" stroke="' + TINTA + '" stroke-width="2" opacity="0.45"/>' +
-    '<rect x="250" y="83" width="50" height="13" rx="3" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<circle cx="261" cy="89.5" r="4" fill="#eed500" stroke="' + TINTA + '" stroke-width="2"/>' +
-    '<circle cx="289" cy="89.5" r="4" fill="#eed500" stroke="' + TINTA + '" stroke-width="2"/>' +
-    '<rect x="212" y="90" width="27" height="6" rx="2" fill="#fff" stroke="' + TINTA + '" stroke-width="2.5"/>' +
-    '<path d="M267 101 q16 -13 32 0" fill="none" stroke="' + TINTA + '" stroke-width="3" opacity="0.55"/>' +
-    '<text x="227" y="84" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="16" fill="' + TINTA + '">' + esc(tr) + '</text>';
+  var L = 'stroke="' + TINTA + '" stroke-linejoin="round"';
+  var piedras = '<circle cx="50" cy="22" r="11" fill="#9a8a7b"/><circle cx="80" cy="18" r="14" fill="#b3a393"/>' +
+    '<circle cx="112" cy="16" r="14" fill="#8d7d6e"/><circle cx="144" cy="18" r="13" fill="#a89786"/>' +
+    '<circle cx="176" cy="21" r="11" fill="#9a8a7b"/><circle cx="98" cy="10" r="8" fill="#a89786"/>';
+
+  // ---- Batea Randon ----
+  var batea = "";
+  if (conBatea) {
+    var a = xsBa[0], b = xsBa[xsBa.length - 1];
+    var costillas = [44, 76, 108, 140, 172].map(function (x) {
+      return '<rect x="' + (x - 2.5) + '" y="28" width="5" height="' + (x < 60 ? 58 : 62) + '" fill="' + GRIS_BORDE + '" ' + L + ' stroke-width="1.5"/>';
+    }).join("");
+    batea = piedras +
+      // chasis oscuro de la batea, patas de apoyo, paragolpes y faro trasero
+      '<rect x="14" y="88" width="214" height="9" rx="2" fill="' + CHASIS + '" ' + L + ' stroke-width="2"/>' +
+      '<rect x="148" y="96" width="6" height="19" fill="' + CHASIS + '" ' + L + ' stroke-width="1.5"/>' +
+      '<rect x="144" y="114" width="14" height="4" rx="1" fill="' + CHASIS + '" ' + L + ' stroke-width="1.5"/>' +
+      '<rect x="9" y="102" width="12" height="5" rx="1" fill="#d6453d" ' + L + ' stroke-width="1.5"/>' +
+      '<rect x="15" y="96" width="3" height="7" fill="' + CHASIS + '"/>' +
+      // caja redondeada abajo atrás, baranda arriba, costillas y una línea de pliegue
+      '<path d="M16 28 H210 V90 H32 Q16 90 16 74 Z" fill="' + GRIS_BATEA + '" ' + L + ' stroke-width="4"/>' +
+      '<path d="M20 58 H208" stroke="' + TINTA + '" stroke-width="1.5" opacity="0.25"/>' +
+      costillas +
+      '<rect x="13" y="20" width="199" height="8" rx="2" fill="' + GRIS_BORDE + '" ' + L + ' stroke-width="3"/>' +
+      '<rect x="14" y="82" width="5" height="4" rx="1" fill="#d6453d"/>' +
+      // frente inclinado (más alto que la caja), pistón y escalera
+      '<polygon points="208,90 208,22 230,8 234,13 222,90" fill="' + GRIS_BATEA + '" ' + L + ' stroke-width="3"/>' +
+      '<path d="M211 40 h8 M211 52 h8 M211 64 h8 M211 76 h8 M211 34 v50 M219 30 v54" stroke="' + TINTA + '" stroke-width="1.8" opacity="0.7"/>' +
+      '<path d="M228 18 L222 86" stroke="#2b2b2f" stroke-width="5" stroke-linecap="round"/>' +
+      '<rect x="224.5" y="14" width="7" height="8" rx="2" fill="#eed500" ' + L + ' stroke-width="1.5"/>' +
+      '<text x="114" y="73" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="30" fill="' + TINTA + '" stroke="' + GRIS_BATEA + '" stroke-width="6" paint-order="stroke">' + esc(ba) + '</text>' +
+      // guardabarros gris sobre el tren de ejes
+      '<path d="M' + (a - 21) + ' 104 V100 Q' + (a - 21) + ' 92 ' + (a - 13) + ' 92 H' + (b + 13) + ' Q' + (b + 21) + ' 92 ' + (b + 21) + ' 100 V104 Z" fill="' + GUARDA + '" ' + L + ' stroke-width="2"/>';
+  }
+
+  // ---- Tractor Mercedes-Benz Axor ----
+  var tractor = "";
+  if (conTractor) {
+    var guardas = xsTr.slice(1).map(function (x) {
+      return '<path d="M' + (x - 18) + ' 106 A18 18 0 0 1 ' + (x + 18) + ' 106" fill="none" stroke="' + GUARDA + '" stroke-width="5"/>';
+    }).join("");
+    var delantera = xsTr[0];
+    tractor =
+      // escape con el humo, detrás de la cabina
+      '<circle class="humo" cx="235" cy="4" r="9" fill="#c9c2cc"/>' +
+      '<circle class="humo b" cx="235" cy="4" r="9" fill="#c9c2cc"/>' +
+      '<rect x="231" y="6" width="6" height="60" rx="2" fill="#fff" ' + L + ' stroke-width="2.5"/>' +
+      // chasis, quinta rueda y tanque de combustible
+      '<rect x="166" y="96" width="76" height="8" rx="2" fill="' + CHASIS + '" ' + L + ' stroke-width="2"/>' +
+      '<rect x="176" y="91" width="22" height="5" rx="1" fill="' + CHASIS + '" ' + L + ' stroke-width="1.5"/>' +
+      '<rect x="219" y="97" width="20" height="15" rx="4" fill="' + GRIS_CABINA + '" ' + L + ' stroke-width="2"/>' +
+      '<path d="M225 98 v13 M233 98 v13" stroke="' + TINTA + '" stroke-width="1.2" opacity="0.4"/>' +
+      guardas +
+      // cabina alta: techo con la franja oscura, ventanilla, panel de la litera y la puerta
+      '<path d="M238 110 V18 Q238 10 246 10 H292 Q298 10 299 16 L303 50 V106 Q303 110 299 110 H238 Z" fill="#fff" ' + L + ' stroke-width="3"/>' +
+      '<path d="M239.5 30 H300.5" stroke="' + GRIS_OSCURO + '" stroke-width="4"/>' +
+      '<polygon points="301,24 303.5,50 303.5,58 301.5,58" fill="' + VIDRIO + '" ' + L + ' stroke-width="1.5"/>' +
+      '<polygon points="266,36 296,36 298.5,56 266,56" fill="' + VIDRIO + '" ' + L + ' stroke-width="2.5"/>' +
+      '<rect x="243" y="36" width="18" height="22" rx="3" fill="none" ' + L + ' stroke-width="1.8" opacity="0.45"/>' +
+      '<path d="M264 32 V88" stroke="' + TINTA + '" stroke-width="2" opacity="0.55"/>' +
+      '<path d="M240 66 C262 66 282 63 301 58 M240 70.5 C262 70.5 283 67 302 62" fill="none" stroke="' + GUARDA + '" stroke-width="2.6"/>' +
+      '<text x="283" y="85" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="14" fill="' + TINTA + '">' + esc(tr) + '</text>' +
+      // espejo
+      '<path d="M303 30 h4" stroke="' + TINTA + '" stroke-width="2"/>' +
+      '<rect x="305" y="22" width="5" height="22" rx="2" fill="' + GRIS_OSCURO + '" ' + L + ' stroke-width="1.5"/>' +
+      // parte baja gris con el pasarruedas, luz lateral, faro y estribos
+      '<path d="M238 88 H303 V106 Q303 110 299 110 H238 Z" fill="' + GRIS_CABINA + '" ' + L + ' stroke-width="2.5"/>' +
+      '<path d="M' + (delantera - 17.2) + ' 110.5 A19 19 0 0 1 ' + (delantera + 17.2) + ' 110.5 Z" fill="#3a2a40"/>' +
+      '<rect x="244" y="91" width="6" height="3.5" rx="1" fill="#f29b2a"/>' +
+      '<rect x="300" y="89" width="5" height="6" rx="1.5" fill="#eed500" ' + L + ' stroke-width="1.2"/>' +
+      '<rect x="292" y="94" width="10" height="3.5" rx="1" fill="' + GRIS_OSCURO + '"/>' +
+      '<rect x="292" y="101" width="10" height="3.5" rx="1" fill="' + GRIS_OSCURO + '"/>';
+  }
+
   // El eje de adelante es rueda simple; los de atrás, duales (dos ruedas por punta).
   var ruedas = xsBa.map(function (x) { return rueda(x, true); }).join("") +
-    xsTr.map(function (x, i) { return rueda(x, !(conTractor && i === 0)); }).join("");
-  return '<svg class="' + clase + '" viewBox="' + caja + '"><g>' +
-    (conTractor ? escape : '') + (conBatea ? piedras + batea : '') + chasis +
-    (conTractor ? cabina : '') + (conBatea ? guarda : '') +
-    suspension(xsBa) + suspension(xsTr) + ruedas + '</g></svg>';
+    xsTr.map(function (x, i) { return rueda(x, i !== 0); }).join("");
+  return '<svg class="' + clase + '" viewBox="' + caja + '"><g>' + batea + tractor +
+    suspension(xsBa) + suspension(xsTr.slice(1)) + ruedas + '</g></svg>';
 }
 
-// Rueda; si es doble se ve la segunda asomando atrás, como en las fotos.
+// Rueda; si es doble se ve la segunda asomando atrás, como en las fotos. Llanta gris con los bulones.
 function rueda(x, doble) {
   return '<g class="rueda">' +
     (doble ? '<circle cx="' + (x + 6) + '" cy="118" r="14" fill="#41304a"/>' : '') +
     '<circle cx="' + x + '" cy="118" r="15" fill="#2b1830"/>' +
-    '<circle cx="' + x + '" cy="118" r="7" fill="#e9e9ea" stroke="#2b1830" stroke-width="2"/>' +
-    '<circle cx="' + x + '" cy="118" r="3" fill="#eed500"/></g>';
+    '<circle cx="' + x + '" cy="118" r="8.5" fill="#d9dadc" stroke="#2b1830" stroke-width="2"/>' +
+    '<circle cx="' + x + '" cy="118" r="5" fill="none" stroke="#9a9ca3" stroke-width="1.5" stroke-dasharray="1.6 1.6"/>' +
+    '<circle cx="' + x + '" cy="118" r="2.5" fill="#eed500"/></g>';
 }
 
 // Los ejes salen del chip "ej" de la ficha ("3 ejes"). El de la persona dice "DNI …": no es una cantidad.
@@ -344,7 +381,7 @@ function fichaHTML(f) {
   var dib = f.tipo === "persona" ? ICONOS.persona.replace('<svg ', '<svg class="dib" ') :
     f.tipo === "qr" ? QR_SVG.replace('<svg ', '<svg class="dib cuadro" ') :
     camion("dib" + (f.tipo === "tractor" ? " solo" : ""),
-      esBatea ? "6 16 206 120" : f.tipo === "tractor" ? "194 0 118 136" : "0 0 312 136",
+      esBatea ? "6 4 232 132" : f.tipo === "tractor" ? "160 0 152 136" : "0 0 312 136",
       interno(f, "tr"), interno(f, "ba") || interno(f, "no"),
       f.tipo === "tractor" ? n : null, esBatea ? n : null,
       esBatea ? "batea" : f.tipo === "tractor" ? "tractor" : "todo");
