@@ -90,7 +90,21 @@ Iniciar en el bot nuevo.
 ## Sumar gente
 
 - **Choferes**: abren el bot, `/alta` con su DNI o CUIL, vos aprobás con un botón. El DNI tiene que
-  estar en `datos/flota.json`.
+  estar en `datos/flota.json` (o cargado con `/chofer`).
+- **`/chofer` (o `/choferes`) también da el alta** (11/11): `/choferes 15234658 Pepe Honguito` agrega al
+  chofer y lo deja aprobado. Si ya había mandado `/alta` con ese DNI, queda adentro en el momento y le
+  llega "ya podés pedir guías"; si todavía no, su **primer** `/alta` con ese DNI entra sin pedirte
+  aprobación (una sola vez: otra cuenta con el mismo DNI vuelve a pedirla). `/choferes`, `/tractores` y
+  `/bateas` solos dan la lista; con datos, son lo mismo que `/chofer`, `/tractor` y `/batea`.
+- **Ayudantes** (11/11): `/permiso <quién> <qué>` les da a otras personas algunos comandos tuyos.
+  *Quién*: un chofer ya dado de alta (por nombre o DNI) o el ID de Telegram de cualquiera (lo ve
+  mandándole `/id` al bot; Telegram no le muestra al bot los números de teléfono). *Qué*: `todo`,
+  `nada` (se los saca) o algunos de `alta` (le llegan los pedidos de alta con los botones para aprobar),
+  `chofer`, `tractor`, `batea`, `baja`, `conjunto`, `flota`, `deshacer`, `parejas`, `estado`, `pausa`
+  (y `/seguir`), `pdf` y `prueba`. Ej: `/permiso Torres chofer tractor batea alta`,
+  `/permiso 123456789 todo`. `/permisos` da la lista. `todo` es todo menos dar permisos, que queda solo
+  para vos. El ayudante recibe un aviso y su menú muestra solo lo suyo; cada cambio de flota que carga te
+  llega a vos ("👷 Torres cargó: …", con `/deshacer` si está mal) y en cada alta que aprueba se ve quién fue.
 - **Grupo**: creá el grupo, agregá al bot y escribí `/grupo` ahí (solo vale si lo mandás vos). En el
   grupo el bot solo toma los mensajes que dicen "guía" (o una cantera) y no contesta el resto de la
   charla. El `/alta` se manda por privado.
@@ -126,7 +140,8 @@ Iniciar en el bot nuevo.
   le contesta "Recibido, se lo pasé a Marcelo". Si GitHub falla, el aviso te llega igual.
 - **Menú de comandos**: el botón «Menú» de Telegram lo carga el bot solo. Choferes y canteras ven
   `/start`, `/alta`, `/id`, `/mejora` y `/direcciones`; vos ves además `/estado`, `/flota`, `/chofer`, `/tractor`,
-  `/batea`, `/conjunto`, `/baja`, `/deshacer`, `/parejas`, `/pausa`, `/seguir` y `/prueba`.
+  `/batea`, `/conjunto`, `/baja`, `/deshacer`, `/parejas`, `/pausa`, `/seguir`, `/prueba`, `/pdf`,
+  `/permiso` y `/permisos`; cada ayudante, lo que le diste.
 - Vos (admin): `/estado`, `/pausa`, `/seguir`, botones Emitir / Cancelar en las consultas, y:
   - `/prueba`: revisa sitio, login, guías, Mis Camiones y límites, y cómo sale cada tractor (propio
     con su batea, propio con la batea a mano, o terceros). No crea nada.
@@ -254,7 +269,10 @@ Revisión del 06/11/2026. Lo que está puesto:
   `GUIAS_EMAIL`, `GUIAS_PASSWORD`, `FLOTA_JSON`) y en los del Worker. `datos/flota.json`, `.env`,
   `estado/` y `privado/` están en `.gitignore`. Los errores nunca imprimen la clave ni el token.
 - **Quién puede qué**: los comandos de la flota, `/pausa`, `/estado`, `/pdf` y los botones de aprobar,
-  emitir y de los ejes son **solo de Marcelo** (se compara el ID de Telegram). Los botones de un pedido
+  emitir y de los ejes son **de Marcelo y de los ayudantes a los que él les dio ese permiso** con
+  `/permiso` (se compara el ID de Telegram). Dar permisos y los botones Emitir / Cancelar son solo de
+  Marcelo. Ojo: un `/chofer` deja el alta de ese DNI aprobada hasta que alguien la use, así que conviene
+  cargarlo cuando el chofer ya está por mandar su `/alta`. Los botones de un pedido
   son solo del que lo pidió. En un grupo que Marcelo no autorizó con `/grupo`, el bot ni lee.
 - **La URL del Worker es pública**, así que `GET /` solo mira y cuenta: no arranca el bot. Arrancarlo
   queda para el cron de Cloudflare. Si no, cualquiera con la URL podría hacer correr el bot sin parar.

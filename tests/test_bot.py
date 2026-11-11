@@ -796,7 +796,7 @@ class TestComandosNuevos(unittest.TestCase):
         self.assertEqual([c for c, _ in admin], ["start", "alta", "id", "mejora", "direcciones", "estado", "flota", "chofer",
                                                  "tractor", "batea", "conjunto", "baja", "deshacer", "parejas",
                                                  "pausa",
-                                                 "seguir", "prueba", "pdf"])
+                                                 "seguir", "prueba", "pdf", "permiso", "permisos"])
         self.assertTrue(all(0 < len(d) <= 256 and c.islower() for c, d in admin))
         # Otra corrida con el mismo menú no lo vuelve a mandar
         otro = Bot(self.tg, FakeSistema(), FLOTA, Estado(self.estado.ruta), ADMIN)
@@ -847,7 +847,8 @@ class TestComandosNuevos(unittest.TestCase):
     def test_chofer_confirma_en_una_linea(self):
         self.bot.procesar(msg(ADMIN, "/chofer 33.765.886 Santiago Muñoz"))
         self.assertEqual(self.tg.a(ADMIN)[-1]["texto"],
-                         "✅ Chofer agregado: SANTIAGO MUÑOZ (DNI 33765886). Ya puede darse de alta con /alta 33765886")
+                         "✅ Chofer agregado: SANTIAGO MUÑOZ (DNI 33765886) y con el alta aprobada: "
+                         "cuando mande /alta 33765886 entra directo, sin que lo apruebes.")
         self.bot.procesar(msg(ADMIN, "/chofer 33765886 Santiago Muñoz Perez"))
         self.assertIn("Chofer corregido: SANTIAGO MUÑOZ PEREZ", self.tg.a(ADMIN)[-1]["texto"])
         self.bot.procesar(msg(ADMIN, "/chofer 90000001 Chofer Ejemplo Uno"))
@@ -1403,3 +1404,104 @@ class TestTelegramDocumento(unittest.TestCase):
         self.assertIn("HTTP 404 al bajarlo", str(cm.exception))
         self.assertIn("HTTP 400", str(cm.exception))
         self.assertNotIn("TOKEN", str(cm.exception))
+
+
+class TestChoferDaElAlta(unittest.TestCase):
+    """/chofer (o /choferes) agrega al chofer Y le da el alta (pedido de Marcelo, 11/11)."""
+    setUp, tearDown = TestFlujo.setUp, TestFlujo.tearDown
+
+    def test_si_ya_habia_pedido_alta_queda_adentro_y_se_le_avisa(self):
+        self.bot.procesar(msg(CHOFER, "/alta 15234658"))  # DNI que no estaba en la lista
+        self.bot.procesar(msg(ADMIN, "/choferes 15234658 Pepe Honguito"))
+        self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "15234658")
+        self.assertIn("ya podés pedir guías", self.tg.a(CHOFER)[-1]["texto"])
+        self.assertIn("Chofer agregado: PEPE HONGUITO (DNI 15234658) y dado de alta", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_si_todavia_no_pidio_su_primer_alta_entra_sin_aprobar(self):
+        self.bot.procesar(msg(ADMIN, "/choferes 15234658 Pepe Honguito"))
+        self.assertIn("entra directo", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(msg(CHOFER, "/alta 15234658"))
+        self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "15234658")
+        self.assertIn("ya podés pedir guías", self.tg.a(CHOFER)[-1]["texto"])
+        self.assertFalse(any(m["botones"] for m in self.tg.a(ADMIN)))  # nada para aprobar
+        # Una sola vez: otra cuenta con el mismo DNI vuelve a pedir aprobación
+        self.bot.procesar(msg(3000, "/alta 15234658"))
+        self.assertNotIn("3000", self.estado.d["choferes"])
+        self.assertTrue(self.tg.a(ADMIN)[-1]["botones"])
+
+    def test_si_esperaba_aprobacion_el_chofer_lo_aprueba(self):
+        self.bot.procesar(msg(CHOFER, "/alta 90000001"))  # está en la lista: queda esperando
+        self.bot.procesar(msg(ADMIN, "/chofer 90000001 Chofer Ejemplo Uno"))
+        self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "90000001")
+        self.assertEqual(self.estado.d["altas"], {})
+
+    def test_choferes_solo_da_la_lista(self):
+        self.bot.procesar(msg(ADMIN, "/choferes"))
+        self.assertIn("(DNI 90000001)", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(msg(ADMIN, "/tractores"))
+        self.assertIn("TR20", self.tg.a(ADMIN)[-1]["texto"])
+
+
+class TestPermisos(unittest.TestCase):
+    """Ayudantes de Marcelo: /permiso <quién> <todo | nada | permisos sueltos>."""
+    setUp, tearDown, alta = TestFlujo.setUp, TestFlujo.tearDown, TestFlujo.alta
+    AYUDANTE = 712345678
+
+    def test_sin_permiso_no_puede(self):
+        self.bot.procesar(msg(self.AYUDANTE, "/chofer 15234658 Pepe Honguito"))
+        self.assertEqual(self.tg.a(self.AYUDANTE)[-1]["texto"], "Comando no disponible.")
+        self.bot.procesar(msg(self.AYUDANTE, "/permiso 712345678 todo"))  # solo Marcelo da permisos
+        self.assertEqual(self.estado.d["permisos"], {})
+
+    def test_permiso_por_id_y_solo_esos_comandos(self):
+        self.bot.procesar(msg(ADMIN, f"/permiso {self.AYUDANTE} choferes alta"))
+        self.assertEqual(self.estado.d["permisos"][str(self.AYUDANTE)]["permisos"], ["alta", "chofer"])
+        self.assertIn("Marcelo te dio permiso para: alta, chofer", self.tg.a(self.AYUDANTE)[-1]["texto"])
+        self.bot.procesar(msg(self.AYUDANTE, "/chofer 15234658 Pepe Honguito"))
+        self.assertIn("Chofer agregado: PEPE HONGUITO", self.tg.a(self.AYUDANTE)[-1]["texto"])
+        self.assertIn("ID 712345678 cargó: ✅ Chofer agregado", self.tg.a(ADMIN)[-1]["texto"])  # Marcelo se entera
+        self.assertEqual(self.bot.flota["choferes"][-1]["dni"], "15234658")
+        self.bot.procesar(msg(self.AYUDANTE, "/batea BA23 AB123CD 3 ejes"))
+        self.assertIn("no lo tenés habilitado", self.tg.a(self.AYUDANTE)[-1]["texto"])
+        self.assertNotIn("BA23", self.bot.flota["bateas"])
+        self.bot.procesar(msg(self.AYUDANTE, "/permiso 712345678 todo"))
+        self.assertNotEqual(self.estado.d["permisos"][str(self.AYUDANTE)]["permisos"], ["todo"])
+
+    def test_ayudante_aprueba_altas(self):
+        self.bot.procesar(msg(ADMIN, f"/permiso {self.AYUDANTE} alta"))
+        self.bot.procesar(msg(CHOFER, "/alta 90000001"))
+        self.assertTrue(self.tg.a(self.AYUDANTE)[-1]["botones"])  # el pedido de alta le llega a él también
+        self.assertTrue(self.tg.a(ADMIN)[-1]["botones"])
+        self.bot.procesar(boton(self.AYUDANTE, f"alta_ok:{CHOFER}"))
+        self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "90000001")
+        self.assertIn("lo hizo ID 712345678", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(boton(ADMIN, f"alta_ok:{CHOFER}"))  # Marcelo llega tarde: no se rompe nada
+        self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "90000001")
+
+    def test_permiso_todo_por_nombre_de_chofer_y_sacarlo(self):
+        self.alta("90000001")  # el ayudante es un chofer con Telegram: se lo nombra por el apellido o DNI
+        self.bot.procesar(msg(ADMIN, "/permiso 90000001 todo"))
+        self.assertEqual(self.estado.d["permisos"][str(CHOFER)]["permisos"], ["todo"])
+        self.bot.procesar(msg(CHOFER, "/batea BA23 AB123CD"))
+        self.bot.procesar(boton(CHOFER, "ejes:3"))
+        self.assertEqual(self.bot.flota["bateas"]["BA23"], "AB123CD")
+        self.bot.procesar(msg(CHOFER, "/permiso 90000001 nada"))  # "todo" no incluye dar permisos
+        self.assertIn(str(CHOFER), self.estado.d["permisos"])
+        self.bot.procesar(msg(ADMIN, "/permisos"))
+        self.assertIn("(ID 2000): todo", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(msg(ADMIN, "/permiso 90000001 nada"))
+        self.assertEqual(self.estado.d["permisos"], {})
+        self.bot.procesar(msg(CHOFER, "/batea BA24 AB124CD 3 ejes"))
+        self.assertNotIn("BA24", self.bot.flota["bateas"])
+
+    def test_menu_del_ayudante_solo_con_lo_suyo(self):
+        self.bot.procesar(msg(ADMIN, f"/permiso {self.AYUDANTE} tractor pausa"))
+        suyo = [lista for scope, lista in self.tg.menus if scope.get("chat_id") == self.AYUDANTE][-1]
+        self.assertEqual([c for c, _ in suyo], ["start", "alta", "id", "mejora", "direcciones",
+                                                "tractor", "pausa", "seguir"])
+
+    def test_quien_desconocido(self):
+        self.bot.procesar(msg(ADMIN, "/permiso Fulano todo"))
+        self.assertIn("No encuentro a «Fulano»", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(msg(ADMIN, "/permiso Fulano"))
+        self.assertIn("Así: /permiso", self.tg.a(ADMIN)[-1]["texto"])
