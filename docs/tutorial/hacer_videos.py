@@ -57,14 +57,14 @@ CHOFERES = [
      "chip2": "Bot: @mescudero_bot",
      "voz": "¡Hola! Te muestro cómo pedir tu guía de Hormiserv por Telegram. Son cinco pasos, y es muy fácil."},
     {"tipo": "paso", "numero": 1, "icono": "celu", "etiqueta": "Paso 1 de 5", "titulo": "Tocá tu link",
-     "texto": "Marcelo te manda un link por Telegram. Tocalo y apretá INICIAR. Listo: ya estás adentro.",
+     "texto": "Marcelo te manda un link por Telegram (o te muestra tu QR). Tocalo y apretá INICIAR. Listo: ya estás adentro.",
      "otro": {"nombre": "Marcelo", "inicial": "M", "hasta": 0.4}, "iniciar": {"hasta": 0.56},
      "charla": [{"en": "otro", "de": "bot", "f": 0.06,
                  "txt": "Hola Juan! Ya podés pedirnos guías a HORMISERV SRL por Telegram. Tocá este link y apretá «Iniciar»:",
                  "link": "https://t.me/mescudero_bot?start=k7Qx2pLm9aZr", "toca_link": True},
                 {"de": "yo", "txt": "/start", "f": 0.58},
                 {"de": "bot", "txt": BIENVENIDA_JUAN, "f": 0.72}],
-     "voz": "Paso uno. Marcelo te manda un link por Telegram. Tocalo, y en el bot apretá Iniciar. "
+     "voz": "Paso uno. Marcelo te manda un link por Telegram, o te muestra tu QR. Tocalo, y en el bot apretá Iniciar. "
             "Listo: el bot te da la bienvenida, y ya podés pedir guías. No tenés que escribir nada más."},
     {"tipo": "paso", "numero": 2, "icono": "carnet", "etiqueta": "Paso 2 de 5", "titulo": "¿Sin link? Escaneá el QR",
      "texto": "Con la cámara del celu escaneá el QR del bot. Tocá INICIAR y mandá /alta y tu DNI. Una sola vez.",
@@ -142,9 +142,17 @@ MENU_ADMIN = [("/" + c, d) for c, d in [
     ("permiso", "Dar permisos a un ayudante: /permiso Torres chofer alta"), ("permisos", "Quién ayuda y con qué"),
     ("invitar", "Link nuevo para un chofer: /invitar Pepe"), ("qr", "QR del bot para imprimir (no vence)")]]
 
-PEPE_CARGADO = ("✅ Chofer agregado: PEPE HONGUITO (DNI 14256389) y con el alta aprobada: cuando mande "
-                "/alta 14256389 entra directo, sin que lo apruebes.\n"
-                "O mandale su link personal con el botón: lo toca, aprieta «Iniciar» y queda adentro.")
+PEPE_CARGADO = ("✅ Chofer agregado: PEPE HONGUITO (DNI 14256389) y con el alta aprobada.\n"
+                "Mandale su link con el botón o mostrale el QR que te mando abajo: lo toca o lo escanea, "
+                "aprieta «Iniciar» y queda adentro.")
+
+
+def qr_de(nombre, dni, codigo, f):
+    """La foto con el QR del link personal que el bot manda después de cargar a un chofer (_mandar_qrs)."""
+    link = f"https://t.me/mescudero_bot?start={codigo}"
+    return {"de": "bot", "foto": link, "f": f, "link": link,
+            "txt": f"QR de {nombre}: que lo escanee con el celular, toque «Iniciar» y queda adentro. "
+                   f"Sirve una sola vez (si se pierde: /invitar {dni})."}
 BOTONES_PEPE = [["📨 Mandarle el link a Pepe Honguito"], ["📢 Avisar en el grupo"]]
 MIS_CAMIONES = ("\nPara que salga como propio en la guía, cargalo también en Mis Camiones del sistema "
                 "(si no, sale como terceros). Todo: /flota")
@@ -163,29 +171,31 @@ MARCELO = [
      "charla": [], "menu": {"f": 0.3, "items": MENU_ADMIN},
      "voz": "Abajo a la izquierda está el botón Menú. Ahí tenés todos tus comandos, así no tenés que acordártelos."},
     {"tipo": "paso", "numero": 1, "icono": "persona", "etiqueta": "Choferes", "titulo": "Sumar un chofer",
-     "texto": "/chofer, el DNI y el nombre: ya queda con el alta aprobada. Tocá «Mandarle el link» y elegí su chat.",
+     "texto": "/chofer, el DNI y el nombre: ya queda con el alta aprobada. Mandale el link con el botón o mostrale su QR.",
      "ficha": {"tipo": "persona", "f": 0.3, "datos": [["ch", "PEPE HONGUITO"], ["ej", "DNI 14256389"]]},
      "charla": [{"de": "yo", "txt": "/chofer 14256389 PEPE HONGUITO", "f": 0.1},
                 {"de": "bot", "txt": PEPE_CARGADO, "botones": BOTONES_PEPE,
-                 "toca": "📨 Mandarle el link a Pepe Honguito", "f": 0.3},
-                {"de": "bot", "txt": "Alta por link: Pepe Honguito entró con la cuenta de Telegram «pepeh».", "f": 0.84}],
+                 "toca": "📨 Mandarle el link a Pepe Honguito", "f": 0.26},
+                qr_de("Pepe Honguito", "14256389", "k7Qx2pLm9aZr", 0.52),
+                {"de": "bot", "txt": "Alta por link: Pepe Honguito entró con la cuenta de Telegram «pepeh».", "f": 0.86}],
      "voz": "Para sumar un chofer: barra chofer, el DNI, y el nombre. Ya queda con el alta aprobada. "
-            "Tocá el botón Mandarle el link, y elegí su chat. Cuando él lo toca y aprieta Iniciar, queda adentro, "
-            "y a vos te llega el aviso."},
+            "Tocá el botón Mandarle el link, y elegí su chat. O mostrale el QR que te manda el bot, para que lo escanee. "
+            "Cuando él aprieta Iniciar, queda adentro, y a vos te llega el aviso."},
     {"tipo": "paso", "numero": 2, "icono": "lista", "etiqueta": "Carga rápida", "titulo": "Muchos choferes de una vez",
-     "texto": "/Equipo/Choferes y abajo uno por renglón: DNI y nombre. Cada uno trae su botón para mandarle el link.",
+     "texto": "/Equipo/Choferes y abajo uno por renglón: DNI y nombre. De cada uno te llega el botón con su link y su QR.",
      "charla": [{"de": "yo", "txt": "/Equipo/Choferes\n14256389 PEPE HONGUITO\n20111222 RAUL TORRES", "f": 0.12},
                 {"de": "bot", "txt": "✅ 2 choferes cargados:\n• 14256389 PEPE HONGUITO\n• 20111222 RAUL TORRES\n\n"
                                      "Todos con el alta aprobada: ya están en condiciones de pedir guías. Mandale a "
-                                     "cada uno su link con los botones de abajo (lo toca, aprieta «Iniciar» y queda "
-                                     "adentro), o que abran el bot y manden /alta y su DNI. Si algo quedó mal: "
+                                     "cada uno su link con los botones de abajo o mostrale su QR (te los mando abajo): "
+                                     "lo toca o lo escanea, aprieta «Iniciar» y queda adentro. Si algo quedó mal: "
                                      "/deshacer borra la lista entera.",
                  "botones": [["📨 Mandarle el link a Pepe Honguito"], ["📨 Mandarle el link a Raul Torres"],
-                             ["📢 Avisar en el grupo"]], "toca": "📢 Avisar en el grupo", "f": 0.36},
-                {"de": "bot", "txt": "📢 Avisé en 1 grupo(s).", "f": 0.86}],
+                             ["📢 Avisar en el grupo"]], "toca": "📢 Avisar en el grupo", "f": 0.3},
+                qr_de("Pepe Honguito", "14256389", "k7Qx2pLm9aZr", 0.6),
+                qr_de("Raul Torres", "20111222", "Fw3nB8sYq1Tc", 0.7)],
      "voz": "¿Son varios? Escribí barra equipo, barra choferes, y abajo un chofer por renglón: el DNI y el nombre. "
-            "Los carga a todos juntos, cada uno con su botón para mandarle el link. "
-            "Y con Avisar en el grupo, el bot los saluda en el grupo de choferes."},
+            "Los carga a todos juntos. Con Avisar en el grupo, el bot los saluda en el grupo de choferes. "
+            "Y de cada uno te llega el botón con su link, y su QR."},
     {"tipo": "paso", "numero": 3, "icono": "camion", "etiqueta": "Carga rápida", "titulo": "Tractores y bateas",
      "texto": "/Flota/Tractores o /Flota/Bateas y un renglón por cada uno: número, patente y ejes. De a uno: /tractor o /batea.",
      "ficha": {"tipo": "tractor", "f": 0.45, "datos": [["tr", "TR32"], ["ej", "3 ejes"]]},
@@ -216,7 +226,8 @@ MARCELO = [
      "texto": "Pedí la guía con su nombre y DNI: el bot lo carga solo y hace la guía.",
      "charla": [{"de": "yo", "txt": "guia a San Martin, Pepe Honguito 14256389 TR32 BA20", "f": 0.1},
                 {"de": "bot", "txt": PEPE_CARGADO, "botones": BOTONES_PEPE, "toca": False, "f": 0.5},
-                {"de": "bot", "guia": {"chofer": "PEPE HONGUITO", "tr": "TR32", "ba": "BA20"}, "f": 0.68}],
+                qr_de("Pepe Honguito", "14256389", "k7Qx2pLm9aZr", 0.58),
+                {"de": "bot", "guia": {"chofer": "PEPE HONGUITO", "tr": "TR32", "ba": "BA20"}, "f": 0.7}],
      "voz": "¿Un chofer nuevo tiene que salir ya? Pedí la guía con su nombre y su DNI: guía a San Martín, "
             "Pepe Honguito, el DNI, te erre treinta y dos, be a veinte. El bot lo carga solo, y hace la guía."},
     {"tipo": "paso", "numero": 6, "icono": "ok", "etiqueta": "Conjuntos", "titulo": "El camión sale del último viaje",
@@ -313,6 +324,9 @@ def escenas_y_voces(guion, tmp):
         e = {k: v for k, v in e.items() if k != "voz"}
         e["dur"] = PRE + voz + POS
         e["charla"] = [dict({k: v for k, v in m.items() if k != "f"}, t=en(m["f"])) for m in e.get("charla", [])]
+        for m in e["charla"]:  # "foto": un link = el QR de ese link (True = el QR general del bot)
+            if isinstance(m.get("foto"), str):
+                m["foto"] = qr_svg(m["foto"])
         if "menu" in e:
             e["menu"] = {"t": en(e["menu"]["f"]), "items": e["menu"]["items"]}
         if "buscar" in e:
