@@ -264,14 +264,22 @@ espejo, faro, parrilla, estribo, escape atrás de la cabina, patas de apoyo y lo
 **la cantidad de ejes se respeta en cada escena**: el tractor lleva uno adelante y el resto atrás, y la
 batea los lleva todos atrás. La ficha de un tractor dibuja solo el tractor; la de una batea, solo la batea:
 
-- `tutorial-choferes.mp4`: pedir la guía en 5 pasos y `/mejora`. Para el grupo de choferes.
-- `tutorial-marcelo.mp4`: el menú y los comandos de admin (`/chofer`, `/tractor`, `/batea`, `/conjunto`,
-  `/baja`, `/flota`, mejoras, `/pdf`, `/estado`, `/pausa`, `/prueba`).
+- `tutorial-choferes.mp4`: entrar tocando el link que manda Marcelo (o escaneando el QR) y «Iniciar», la
+  fórmula, pedir la guía, confirmar el camión de su último viaje cuando no lo dice, cambiar el destino con
+  los botones y `/mejora`. Para el grupo de choferes.
+- `tutorial-marcelo.mp4`: el menú, `/chofer` con el botón «Mandarle el link», la carga rápida
+  (`/Equipo/Choferes`, `/Flota/Tractores`, `/Flota/Bateas`) y sus listas, el chofer nuevo dentro de un
+  pedido, los conjuntos probables (`/conjunto` de respaldo), `/baja`, `/direcciones` y `/cantera`,
+  ayudantes con `/permiso` y `/permisos`, `/qr` e `/invitar`, `/pdf` y mejoras.
+
+Los textos de los mensajes son los reales de `bot/flujo.py` (copiados en `hacer_videos.py`): si cambian
+allá, hay que cambiarlos en el guion. El QR que se ve es de verdad (`t.me/mescudero_bot?start=alta`, el
+mismo de `/qr`) y se puede escanear desde el video.
 
 Se regeneran cuando cambia el bot (el guion está en `CHOFERES` y `MARCELO`):
 
 ```
-pip install playwright edge-tts
+pip install playwright edge-tts qrcode
 python -m playwright install chromium
 python docs/tutorial/hacer_videos.py ../tutorial            # los dos
 python docs/tutorial/hacer_videos.py ../tutorial choferes   # uno solo
