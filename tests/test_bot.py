@@ -1505,3 +1505,12 @@ class TestPermisos(unittest.TestCase):
         self.assertIn("No encuentro a «Fulano»", self.tg.a(ADMIN)[-1]["texto"])
         self.bot.procesar(msg(ADMIN, "/permiso Fulano"))
         self.assertIn("Así: /permiso", self.tg.a(ADMIN)[-1]["texto"])
+
+
+class TestPermisosConS(unittest.TestCase):
+    setUp, tearDown, alta = TestFlujo.setUp, TestFlujo.tearDown, TestFlujo.alta
+
+    def test_permisos_con_datos_da_el_permiso(self):
+        self.alta("90000001")
+        self.bot.procesar(msg(ADMIN, "/permisos 90000001 alta"))
+        self.assertEqual(self.estado.d["permisos"][str(CHOFER)]["permisos"], ["alta"])

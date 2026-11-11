@@ -448,7 +448,8 @@ class Bot:
         if cmd in ("/alta", "/cantera"):
             return self._alta(uid, chat, arg, m)
         if cmd in ("/permiso", "/permisos") and uid == self.admin:
-            return self._permiso(chat, arg) if cmd == "/permiso" and arg.strip() else (
+            # Con datos, /permiso y /permisos son lo mismo (Marcelo escribió "/permisos Muñoz alta")
+            return self._permiso(chat, arg) if arg.strip() else (
                 self._lista_permisos(chat) if cmd == "/permisos" else
                 self.tg.enviar(chat, AYUDA_PERMISO.format(", ".join(PERMISOS))))
         if not self.puede(uid, cmd):
