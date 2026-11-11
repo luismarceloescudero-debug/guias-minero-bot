@@ -65,6 +65,13 @@ class FakeTG:
     def a(self, chat):
         return [m for m in self.enviados if m["chat"] == chat]
 
+    def yo(self):
+        return {"username": "guias_bot"}
+
+    def enviar_foto(self, chat_id, url, titulo=None):
+        self.fotos = getattr(self, "fotos", []) + [(chat_id, url, titulo)]
+        return {"message_id": 800}
+
     def comandos(self, scope, lista):
         if getattr(self, "falla_menu", False):
             raise RuntimeError("Telegram setMyCommands: HTTP 400")
@@ -796,7 +803,7 @@ class TestComandosNuevos(unittest.TestCase):
         self.assertEqual([c for c, _ in admin], ["start", "alta", "id", "mejora", "direcciones", "estado", "flota", "chofer",
                                                  "tractor", "batea", "conjunto", "baja", "deshacer", "parejas",
                                                  "pausa",
-                                                 "seguir", "prueba", "pdf", "permiso", "permisos"])
+                                                 "seguir", "prueba", "pdf", "permiso", "permisos", "invitar", "qr"])
         self.assertTrue(all(0 < len(d) <= 256 and c.islower() for c, d in admin))
         # Otra corrida con el mismo menú no lo vuelve a mandar
         otro = Bot(self.tg, FakeSistema(), FLOTA, Estado(self.estado.ruta), ADMIN)
@@ -848,7 +855,8 @@ class TestComandosNuevos(unittest.TestCase):
         self.bot.procesar(msg(ADMIN, "/chofer 33.765.886 Santiago Muñoz"))
         self.assertEqual(self.tg.a(ADMIN)[-1]["texto"],
                          "✅ Chofer agregado: SANTIAGO MUÑOZ (DNI 33765886) y con el alta aprobada: "
-                         "cuando mande /alta 33765886 entra directo, sin que lo apruebes.")
+                         "cuando mande /alta 33765886 entra directo, sin que lo apruebes."
+                         "\nO mandale su link personal con el botón: lo toca, aprieta «Iniciar» y queda adentro.")
         self.bot.procesar(msg(ADMIN, "/chofer 33765886 Santiago Muñoz Perez"))
         self.assertIn("Chofer corregido: SANTIAGO MUÑOZ PEREZ", self.tg.a(ADMIN)[-1]["texto"])
         self.bot.procesar(msg(ADMIN, "/chofer 90000001 Chofer Ejemplo Uno"))
@@ -1414,7 +1422,7 @@ class TestChoferDaElAlta(unittest.TestCase):
         self.bot.procesar(msg(CHOFER, "/alta 15234658"))  # DNI que no estaba en la lista
         self.bot.procesar(msg(ADMIN, "/choferes 15234658 Pepe Honguito"))
         self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "15234658")
-        self.assertIn("ya podés pedir guías", self.tg.a(CHOFER)[-1]["texto"])
+        self.assertIn("ya podés pedirnos guías", self.tg.a(CHOFER)[-1]["texto"])
         self.assertIn("Chofer agregado: PEPE HONGUITO (DNI 15234658) y dado de alta", self.tg.a(ADMIN)[-1]["texto"])
 
     def test_si_todavia_no_pidio_su_primer_alta_entra_sin_aprobar(self):
@@ -1422,8 +1430,8 @@ class TestChoferDaElAlta(unittest.TestCase):
         self.assertIn("entra directo", self.tg.a(ADMIN)[-1]["texto"])
         self.bot.procesar(msg(CHOFER, "/alta 15234658"))
         self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "15234658")
-        self.assertIn("ya podés pedir guías", self.tg.a(CHOFER)[-1]["texto"])
-        self.assertFalse(any(m["botones"] for m in self.tg.a(ADMIN)))  # nada para aprobar
+        self.assertIn("ya podés pedirnos guías", self.tg.a(CHOFER)[-1]["texto"])
+        self.assertFalse(any("alta_ok" in str(m["botones"]) for m in self.tg.a(ADMIN)))  # nada para aprobar
         # Una sola vez: otra cuenta con el mismo DNI vuelve a pedir aprobación
         self.bot.procesar(msg(3000, "/alta 15234658"))
         self.assertNotIn("3000", self.estado.d["choferes"])
@@ -1612,3 +1620,74 @@ class TestCargaRapida(unittest.TestCase):
         self.bot.procesar(msg(5000, "/alta 30-71234567-1 PIEDRAS ZONDA S.A."))
         self.assertIn("Desde ahora te llegan acá los pedidos", self.tg.a(5000)[-1]["texto"])
         self.assertEqual(self.estado.d["canteras"]["piedras"]["uid"], 5000)
+
+
+class TestInvitaciones(unittest.TestCase):
+    """Link personal (no vence, un solo uso, /invitar lo renueva), botón de Telegram, empresa, QR,
+    aviso en el grupo y recordatorio de los que no entraron."""
+    setUp, tearDown, alta = TestFlujo.setUp, TestFlujo.tearDown, TestFlujo.alta
+
+    def link(self, mensaje):
+        import urllib.parse as up
+        boton = mensaje["botones"][0][0][1]
+        self.assertTrue(boton.startswith("https://t.me/share/url?"))
+        url = up.parse_qs(up.urlparse(boton).query)["url"][0]
+        self.assertTrue(url.startswith("https://t.me/guias_bot?start="))
+        return url.rsplit("=", 1)[1]
+
+    def test_link_personal_da_el_alta_con_un_toque(self):
+        self.bot.procesar(msg(ADMIN, "/Equipo/Choferes\n14256389 Pepe Honguito\n20111222 Juana Perez"))
+        mensaje = self.tg.a(ADMIN)[-1]
+        self.assertEqual(len(mensaje["botones"]), 2)
+        codigo = self.link(mensaje)
+        self.assertNotIn("14256389", codigo)  # el código no es el DNI
+        self.bot.procesar(msg(CHOFER, f"/start {codigo}"))
+        self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "14256389")
+        self.assertIn("ya podés pedirnos guías a HORMISERV SRL", self.tg.a(CHOFER)[-1]["texto"])
+        self.bot.procesar(msg(3000, f"/start {codigo}"))  # un solo uso
+        self.assertIn("ya se usó", self.tg.a(3000)[-1]["texto"])
+        self.assertNotIn("3000", self.estado.d["choferes"])
+
+    def test_invitar_renueva_el_link(self):
+        self.bot.procesar(msg(ADMIN, "/chofer 14256389 Pepe Honguito"))
+        viejo = self.link(self.tg.a(ADMIN)[-1])
+        self.bot.procesar(msg(ADMIN, "/invitar Honguito"))
+        nuevo = self.link(self.tg.a(ADMIN)[-1])
+        self.assertNotEqual(viejo, nuevo)
+        self.bot.procesar(msg(CHOFER, f"/start {viejo}"))
+        self.assertNotIn(str(CHOFER), self.estado.d["choferes"])
+        self.bot.procesar(msg(CHOFER, f"/start {nuevo}"))
+        self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "14256389")
+
+    def test_choferes_de_otra_empresa(self):
+        self.bot.procesar(msg(ADMIN, "/Equipo/Choferes Transportes Perez\n14256389 Pepe Honguito"))
+        self.assertIn("1 choferes de Transportes Perez cargados", self.tg.a(ADMIN)[-1]["texto"])
+        self.bot.procesar(msg(CHOFER, "/alta 14256389"))
+        self.assertIn("como chofer de Transportes Perez", self.tg.a(CHOFER)[-1]["texto"])
+        self.bot.procesar(msg(ADMIN, "/flota choferes"))
+        lista = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertTrue(lista.startswith("HORMISERV SRL:"))
+        self.assertIn("TRANSPORTES PEREZ:\n• 14256389 PEPE HONGUITO", lista)
+
+    def test_qr_sin_vencimiento(self):
+        self.bot.procesar(msg(ADMIN, "/qr"))
+        chat, url, titulo = self.tg.fotos[-1]
+        self.assertIn("https%3A%2F%2Ft.me%2Fguias_bot%3Fstart%3Dalta", url)
+        self.assertIn("No vence", titulo)
+        self.bot.procesar(msg(CHOFER, "/start alta"))  # el QR abre el bot con la ayuda de siempre
+        self.assertIn("/alta y tu DNI", self.tg.a(CHOFER)[-1]["texto"])
+
+    def test_aviso_en_el_grupo(self):
+        self.estado.d["grupos"].append(-100)
+        self.bot.procesar(msg(ADMIN, "/Equipo/Choferes\n14256389 Pepe Honguito\n20111222 Juana Perez"))
+        grupo = self.tg.a(ADMIN)[-1]["botones"][-1][0]
+        self.assertEqual(grupo[0], "📢 Avisar en el grupo")
+        self.bot.procesar(boton(ADMIN, grupo[1]))
+        self.assertIn("Bienvenidos Pepe Honguito, Juana Perez", self.tg.a(-100)[-1]["texto"])
+        self.bot.procesar(boton(ADMIN, grupo[1]))  # una sola vez
+        self.assertEqual(len(self.tg.a(-100)), 1)
+
+    def test_recordatorio_de_los_que_no_entraron(self):
+        self.bot.procesar(msg(ADMIN, "/chofer 14256389 Pepe Honguito"))
+        self.estado.d["altas_listas"]["14256389"] = (datetime.now(G.ART) - timedelta(days=3)).isoformat()
+        self.assertEqual(self.bot._sin_alta()[1], "• Pepe Honguito → /invitar 14256389")

@@ -113,6 +113,25 @@ Iniciar en el bot nuevo.
   - **Cantera**: `/cantera 30-12345678-9 FRETTES HNOS S.A.` (o la razón social primero y "cuit" con el
     número). Valida el CUIT, los choferes ya la pueden nombrar y, cuando la cantera mande su `/alta` con ese
     CUIT, entra sin que la apruebes. Para probar vos como cantera sigue siendo `/alta CUIT RAZÓN SOCIAL`.
+- **Invitaciones** (11/11). Telegram no deja que un bot le escriba primero a nadie (ni por número de
+  teléfono), así que el chofer da el primer paso con un toque:
+  - **Link personal**: cada `/chofer` o lista de choferes trae un botón por chofer, «📨 Mandarle el link a…»,
+    que abre Telegram para elegirle el contacto, con el mensaje ya escrito ("Ya podés pedirnos guías a
+    HORMISERV SRL por Telegram…"). El chofer toca el link, aprieta «Iniciar» y queda dado de alta sin
+    escribir nada. El link **no vence**, pero sirve **una sola vez** y es un código al azar (no el DNI).
+    `/invitar Honguito` (o el DNI) lo **renueva**: el anterior deja de andar.
+  - **Bienvenida**: al quedar adentro (por link, `/alta` o aprobación) el chofer recibe "✅ Hola Pepe, ya
+    podés pedirnos guías a HORMISERV SRL", más "como chofer de …" si es de otra empresa.
+  - **Choferes de otras empresas**: `/Equipo/Choferes TRANSPORTES PEREZ` con la lista abajo (o la empresa
+    sola en la primera línea). `/flota choferes` los separa por empresa.
+  - **QR para imprimir**: `/qr` manda la imagen del QR del bot (`t.me/<bot>?start=alta`). **No vence ni hay
+    que renovarlo**: es el link al bot, sin datos de nadie. Al escanearlo se abre el bot con la ayuda del
+    `/alta`. La imagen la arma api.qrserver.com, que solo ve ese link público.
+  - **Aviso en el grupo**: si el bot está en un grupo, la lista trae «📢 Avisar en el grupo», que saluda a los
+    nuevos ahí (una sola vez por lista).
+  - **Recordatorio**: el resumen de las 19 suma los choferes y canteras cargados hace más de 2 días que todavía
+    no entraron, con el `/invitar` de cada uno.
+  - `/invitar` y `/qr` van con el permiso `chofer` de los ayudantes.
 - **Ayudantes** (11/11): `/permiso <quién> <qué>` les da a otras personas algunos comandos tuyos.
   *Quién*: un chofer ya dado de alta (por nombre o DNI) o el ID de Telegram de cualquiera (lo ve
   mandándole `/id` al bot; Telegram no le muestra al bot los números de teléfono). *Qué*: `todo`,

@@ -39,10 +39,20 @@ class Telegram:
     def enviar(self, chat_id, texto, responder_a=None, botones=None):
         markup = None
         if botones:
-            markup = {"inline_keyboard": [[{"text": t, "callback_data": d} for t, d in fila] for fila in botones]}
+            # Un dato que empieza con https:// es un botón que abre ese link (ej. compartir una invitación)
+            markup = {"inline_keyboard": [[{"text": t, ("url" if d.startswith("https://") else "callback_data"): d}
+                                           for t, d in fila] for fila in botones]}
         return self._llamar("sendMessage", chat_id=chat_id, text=texto,
                             reply_to_message_id=responder_a, reply_markup=markup,
                             allow_sending_without_reply=True, disable_web_page_preview=True)
+
+    def yo(self):
+        """Los datos del propio bot (su @usuario arma los links de invitación)."""
+        return self._llamar("getMe")
+
+    def enviar_foto(self, chat_id, url, titulo=None):
+        """Manda una foto que Telegram baja de la URL (el QR del bot)."""
+        return self._llamar("sendPhoto", chat_id=chat_id, photo=url, caption=titulo)
 
     def bajar_pdf(self, url, intentos=3, pausa=5):
         """Baja el PDF de la guía. Apenas creada, el sistema puede tardar en generarlo: reintenta."""
