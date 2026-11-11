@@ -201,6 +201,13 @@ def aplicar_cambios(flota, cambios):
                 ya["nombre"] = c["nombre"]
             else:
                 f["choferes"].append({"nombre": c["nombre"], "dni": c["dni"]})
+        elif op == "lugar":  # /direcciones Nombre; dirección
+            f["lugares"][c["clave"]] = {k: c[k] for k in ("nombre", "alias", "buscar", "provincia", "depto",
+                                                            "direccion") if k in c}
+        elif op == "cantera":  # /cantera CUIT RAZÓN SOCIAL
+            base = f.setdefault("canteras", {}).setdefault(c["clave"], {"nombre": c["nombre"], "alias": []})
+            base["alias"] = list(dict.fromkeys(list(base["alias"]) + c["alias"]))
+            base.update(cuit=c["cuit"], razon_social=c["razon_social"])
         elif op == "conjunto" and c["tr"] in f["tractores"]:  # hoy solo asigna el chofer habitual
             if c.get("dni"):
                 f["tractores"][c["tr"]]["chofer"] = c["dni"]

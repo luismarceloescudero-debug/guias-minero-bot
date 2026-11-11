@@ -96,12 +96,29 @@ Iniciar en el bot nuevo.
   llega "ya podés pedir guías"; si todavía no, su **primer** `/alta` con ese DNI entra sin pedirte
   aprobación (una sola vez: otra cuenta con el mismo DNI vuelve a pedirla). `/choferes`, `/tractores` y
   `/bateas` solos dan la lista; con datos, son lo mismo que `/chofer`, `/tractor` y `/batea`.
+- **Carga rápida** (11/11, solo vos o un ayudante con ese permiso):
+  - **Listas**: `/Equipo/Choferes`, `/Flota/Tractores` o `/Flota/Bateas` (también `/flota choferes`, `/choferes`…)
+    con **una línea por cada uno** debajo: `14256389 PEPE HONGUITO` (o el nombre primero), `TR32 AF878MF 3`,
+    `BA20 AE933RF 3` (el último número son los ejes: no se adivinan). Carga las líneas que entiende y dice
+    cuáles no. Los choferes quedan **con el alta aprobada**: el bot avisa que están en condiciones de pedir
+    guías y alcanza con que manden `/alta` y su DNI. `/deshacer` borra la lista entera. Solos, sin líneas,
+    dan el listado: tractores con interno + dominio, choferes con **DNI + NOMBRE Y APELLIDO** (y si les
+    falta el `/alta`).
+  - **Chofer nuevo en tu pedido**: `guia a San Martin, Pepe Honguito 14256389 TR32 BA20`. Si ese DNI no está
+    en la flota, el bot carga al chofer con las palabras pegadas al DNI, le aprueba el alta y sigue con la
+    guía. Solo en tus pedidos. Tractores o bateas nuevos no se cargan así: les faltan la patente y los ejes.
+  - **Destino nuevo**: `/direcciones Obra Maipú; Ruta 60 Km 5, Maipú` (nombre; dirección, departamento). Con
+    el mismo nombre, la corrige. La primera guía a un lugar nuevo te la consulta para hacerla a mano,
+    porque el bot copia los datos de la última guía a ese lugar.
+  - **Cantera**: `/cantera 30-12345678-9 FRETTES HNOS S.A.` (o la razón social primero y "cuit" con el
+    número). Valida el CUIT, los choferes ya la pueden nombrar y, cuando la cantera mande su `/alta` con ese
+    CUIT, entra sin que la apruebes. Para probar vos como cantera sigue siendo `/alta CUIT RAZÓN SOCIAL`.
 - **Ayudantes** (11/11): `/permiso <quién> <qué>` les da a otras personas algunos comandos tuyos.
   *Quién*: un chofer ya dado de alta (por nombre o DNI) o el ID de Telegram de cualquiera (lo ve
   mandándole `/id` al bot; Telegram no le muestra al bot los números de teléfono). *Qué*: `todo`,
   `nada` (se los saca) o algunos de `alta` (le llegan los pedidos de alta con los botones para aprobar),
   `chofer`, `tractor`, `batea`, `baja`, `conjunto`, `flota`, `deshacer`, `parejas`, `estado`, `pausa`
-  (y `/seguir`), `pdf` y `prueba`. Ej: `/permiso Torres chofer tractor batea alta`,
+  (y `/seguir`), `pdf`, `prueba`, `direcciones` (cargar destinos) y `cantera` (cargar canteras). Ej: `/permiso Torres chofer tractor batea alta`,
   `/permiso 123456789 todo`. `/permisos` da la lista. `todo` es todo menos dar permisos, que queda solo
   para vos. El ayudante recibe un aviso y su menú muestra solo lo suyo; cada cambio de flota que carga te
   llega a vos ("👷 Torres cargó: …", con `/deshacer` si está mal) y en cada alta que aprueba se ve quién fue.
