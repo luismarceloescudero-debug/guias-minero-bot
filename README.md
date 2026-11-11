@@ -123,6 +123,13 @@ Iniciar en el bot nuevo.
   si falta, el bot la pregunta y recuerda la última usada con ese tractor. Cada tractor sí tiene su chofer
   habitual. Con "propio" el sistema toma la batea registrada con el tractor en Mis Camiones: si la del
   pedido es otra, la guía sale como **terceros** (contratado) con las patentes a mano.
+- **Conjuntos probables, no fijos** (11/11): quién maneja qué tractor y con qué batea cambia seguido, así
+  que lo que el bot propone sale del **historial de guías emitidas** (los últimos 60 días que guarda):
+  si el chofer pide sin decir tractor ni batea ("guía a Tunuyán"), le propone el conjunto de **su último
+  viaje** y se lo hace confirmar ("🔁 Es el conjunto de su último viaje: si cambió, tocá «Otro
+  conjunto»"); nunca sale sin confirmar. El chofer de un tractor es el que lo manejó último (para el
+  aviso "suele ir con", para saber si un pedido completo sale directo y en `/flota tractores`). Lo cargado
+  con `/conjunto` o `/tractor ... Torres` queda solo de respaldo, para cuando todavía no hay viajes.
 - **Propios** (vos, por privado): `/flota` da los números y `/flota tractores`, `/flota bateas`,
   `/flota choferes` o `/flota todo` el listado (partido, porque entero no entra cómodo en un mensaje);
   `/deshacer` borra el último cambio de flota y dice qué deshizo (o cancela un `/batea` que quedó

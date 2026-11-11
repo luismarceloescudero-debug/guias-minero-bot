@@ -381,6 +381,8 @@ class Bot:
         abierto = self._pedido_abierto(uid)
         extra = interpretar(texto, self._flota_con_canteras()) or Pedido(chofer_dni=chofer_mencionado(texto, self.flota)[0])
         if abierto and abierto["estado"] in EN_CHARLA and not extra.pide_guia:  # "guía ..." es un pedido nuevo
+            if extra.tractor or extra.batea:
+                abierto.pop("probable", None)  # lo dijo el chofer: ya no es una suposición
             if extra.tractor:
                 abierto["tractor"], abierto["batea"] = extra.tractor, extra.batea or abierto.get("batea")
             elif extra.batea:
@@ -746,7 +748,7 @@ class Bot:
     def _linea_tractor(self, k):
         f = self.flota
         t = f["tractores"][k]
-        chofer = chofer_por_dni(f, t.get("chofer")) if t.get("chofer") else None
+        chofer = self._chofer_probable(k)
         ejes = (f"{t['ejes_tractor']} ejes, sin batea" if t.get("sin_batea") else
                 f"{t['ejes_tractor']} ejes (+3 de la batea = {t['ejes_tractor'] + 3})")
         return (f"{k} ({t['dominio']}) · {ejes} · "
@@ -838,7 +840,7 @@ class Bot:
         if not pedido or not pedido.destino or not pedido.tractor:
             return self.tg.enviar(chat, "Para una prueba real decime destino, tractor y chofer, "
                                   "ej: /prueba guía a Tunuyán TR32 Martinez")
-        dni = (pedido.chofer_dni or (self.flota["tractores"].get(pedido.tractor) or {}).get("chofer")
+        dni = (pedido.chofer_dni or (self._chofer_probable(pedido.tractor) or {}).get("dni")
                or self.estado.d["choferes"].get(str(uid)))
         chofer = chofer_por_dni(self.flota, dni) if dni else None
         if not chofer:
@@ -1106,9 +1108,37 @@ class Bot:
 
     # ---------- lógica del pedido ----------
 
+    # Conjuntos PROBABLES, no fijos: tractor, batea y chofer cambian seguido, así que lo que el bot
+    # propone sale del historial de guías emitidas (las de los últimos 60 días que guarda el estado).
+    # Lo cargado en la flota (/conjunto, /tractor ... Torres) queda solo para cuando no hay viajes.
+
+    def _viajes(self):
+        """Las guías emitidas por el bot, de la más nueva a la más vieja."""
+        return sorted((p for p in self.estado.d["pedidos"].values()
+                       if p["estado"] == "emitida" and p.get("tractor") and p.get("dni")),
+                      key=lambda p: p["creado"], reverse=True)
+
+    def _chofer_probable(self, tractor):
+        """El que manejó ese tractor en su último viaje; sin viajes, el de la flota."""
+        ultimo = next((v for v in self._viajes() if v["tractor"] == tractor), None)
+        if ultimo:
+            return chofer_por_dni(self.flota, ultimo["dni"])
+        return dueño_habitual(self.flota, tractor)
+
+    def _tractores_probables(self, dni):
+        """Los tractores que manejó en sus últimos viajes (el más reciente primero), salvo los que
+        después agarró otro chofer. Si nunca viajó por el bot, los de la flota."""
+        suyos = []
+        for v in self._viajes():
+            if v["dni"] == dni and v["tractor"] not in suyos and v["tractor"] in self.flota["tractores"]:
+                suyos.append(v["tractor"])
+        if not suyos:
+            return tractores_de(self.flota, dni)
+        return [t for t in suyos if (self._chofer_probable(t) or {}).get("dni") == dni]
+
     def _tractor_es_suyo(self, tractor, dni):
-        asignado = (self.flota["tractores"].get(tractor or "") or {}).get("chofer")
-        return asignado in (None, dni)
+        probable = self._chofer_probable(tractor or "")
+        return probable is None or probable["dni"] == dni
 
     def _pedido_abierto(self, uid):
         abiertos = [p for p in self.estado.d["pedidos"].values() if p["uid"] == uid and p["estado"] in ESPERANDO]
@@ -1194,18 +1224,25 @@ class Bot:
                                   botones=self._botones_lugares(p, "dest", excluir=self._origen_de(p)))
 
         if not p["tractor"]:
-            propios = tractores_de(self.flota, chofer["dni"])
-            if len(propios) > 1:  # ej. Torres: TR18 y TR14
+            propios = self._tractores_probables(chofer["dni"])
+            con_viajes = any(v["dni"] == chofer["dni"] for v in self._viajes())
+            # Con viajes se propone el último tractor (y se confirma); sin viajes y con varios en la flota
+            # (ej. Torres: TR18 y TR14), se pregunta.
+            if len(propios) > 1 and not con_viajes:
                 p["estado"] = "esperando_conjunto"
                 opciones = " o ".join(propios)
                 return self.tg.enviar(chat, f"{hola} ¿Con qué tractor va {chofer['nombre'].title()}? {opciones}. "
                                       f"Respondé ej: {propios[0]}", msg)
             if propios:
-                p["tractor"] = propios[0]
+                p["tractor"], p["probable"] = propios[0], True
         tr = self.flota["tractores"].get(p["tractor"] or "")
         if tr and not tr.get("sin_batea") and not p["batea"]:  # sin parejas fijas: la batea se dice en cada pedido
-            p["estado"] = "esperando_conjunto"
             ultima = self._ultima_batea(p["tractor"])
+            if ultima and p.get("probable") and ultima in self.flota["bateas"]:
+                # Ni tractor ni batea en el pedido: se propone el conjunto de su último viaje y se confirma
+                p["batea"], p["confirmado"] = ultima, False
+                return self._avanzar(p)
+            p["estado"] = "esperando_conjunto"
             ayuda = f" (la última vez el {p['tractor']} fue con la {ultima})" if ultima else ""
             return self.tg.enviar(chat, f"{hola} ¿Con qué batea va el {p['tractor']}?{ayuda} Respondé ej: "
                                   f"{ultima or 'BA15'}", msg)
@@ -1246,7 +1283,9 @@ class Bot:
         if not p["cantera"]:
             cambiar.insert(0, ("📍 Otro origen", f"org:{p['clave']}"))
         botones.append(cambiar)
-        dueño = dueño_habitual(self.flota, c["tractor"])
+        if p.get("probable"):
+            lineas.append("🔁 Es el conjunto de su último viaje: si cambió, tocá «Otro conjunto».")
+        dueño = self._chofer_probable(c["tractor"])
         if dueño and dueño["dni"] != chofer["dni"]:
             lineas.append(f"⚠️ El {c['tractor']} suele ir con {dueño['nombre'].title()}.")
             botones.insert(1, [(f"👤 Va {dueño['nombre'].title()}", f"va{dueño['dni']}:{p['clave']}")])

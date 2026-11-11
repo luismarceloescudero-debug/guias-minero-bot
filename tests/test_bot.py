@@ -1514,3 +1514,36 @@ class TestPermisosConS(unittest.TestCase):
         self.alta("90000001")
         self.bot.procesar(msg(ADMIN, "/permisos 90000001 alta"))
         self.assertEqual(self.estado.d["permisos"][str(CHOFER)]["permisos"], ["alta"])
+
+
+class TestConjuntosProbables(unittest.TestCase):
+    """Tractor, batea y chofer no son fijos: lo que el bot propone sale de las últimas guías emitidas."""
+    setUp, tearDown, alta = TestFlujo.setUp, TestFlujo.tearDown, TestFlujo.alta
+
+    def viaje(self, dni, tractor, batea, hace_horas):
+        creado = (datetime.now(G.ART) - timedelta(hours=hace_horas)).isoformat()
+        clave = f"h:{dni}:{tractor}:{hace_horas}"
+        self.estado.d["pedidos"][clave] = {"clave": clave, "estado": "emitida", "dni": dni, "tractor": tractor,
+                                           "batea": batea, "creado": creado, "uid": 1, "chat": 1}
+
+    def test_sin_tractor_propone_el_conjunto_de_su_ultimo_viaje(self):
+        self.viaje("90000003", "TR21", "BA14", 48)
+        self.viaje("90000003", "TR20", "BA15", 5)  # el último: ese se propone
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guía a Tunuyán", 60))
+        p = self.estado.d["pedidos"][f"{CHOFER}:60"]
+        self.assertEqual((p["tractor"], p["batea"], p["estado"]), ("TR20", "BA15", "confirmar"))
+        self.assertIn("conjunto de su último viaje", self.tg.a(CHOFER)[-1]["texto"])
+        self.assertEqual(self.sis.creadas, [])  # una suposición nunca sale sin confirmar
+
+    def test_el_tractor_es_del_que_lo_manejo_ultimo(self):
+        # En la flota el TR20 es de 90000001, pero los últimos viajes los hizo 90000003
+        self.viaje("90000001", "TR20", "BA20", 72)
+        self.viaje("90000003", "TR20", "BA20", 3)
+        self.alta("90000003")
+        self.bot.procesar(msg(CHOFER, "guía a San Martín TR20 BA20", 61))
+        self.assertEqual(len(self.sis.creadas), 1)  # es "suyo": sale directo, sin «suele ir con»
+        self.assertEqual(self.bot._tractores_probables("90000001"), [])  # ya no se lo propone al de antes
+
+    def test_sin_historial_usa_la_flota(self):
+        self.assertEqual(self.bot._chofer_probable("TR20")["dni"], "90000001")
