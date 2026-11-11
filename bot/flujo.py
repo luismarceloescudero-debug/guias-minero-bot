@@ -638,12 +638,16 @@ class Bot:
             confirmacion += self._alta_por_chofer(cambio["dni"])
             botones = self._botones_invitacion([cambio["dni"]], cambio["cuando"])
             if botones:
-                confirmacion += "\nO mandale su link personal con el botón: lo toca, aprieta «Iniciar» y queda adentro."
+                confirmacion += ("\nMandale su link con el botón o mostrale el QR que te mando abajo: lo toca o lo "
+                                 "escanea, aprieta «Iniciar» y queda adentro.")
         self.estado.guardar()
         if uid != self.admin:  # Marcelo se entera de lo que cargan sus ayudantes
             self.tg.enviar(self.admin, f"👷 {self._nombre_ayudante(uid)} cargó: {confirmacion}\n"
                            "Si está mal: /deshacer")
-        return self.tg.enviar(chat, confirmacion, botones=botones)
+        enviado = self.tg.enviar(chat, confirmacion, botones=botones)
+        if botones:
+            self._mandar_qrs(chat, [cambio["dni"]])
+        return enviado
 
     def _alta_por_chofer(self, dni):
         """/chofer también da el alta. Si el chofer ya mandó /alta (con un DNI que no estaba, o esperando
@@ -666,7 +670,7 @@ class Bot:
         if ya:
             return ". Ya estaba dado de alta en Telegram."
         self.estado.d["altas_listas"][dni] = datetime.now(G.ART).isoformat(timespec="minutes")
-        return f" y con el alta aprobada: cuando mande /alta {dni} entra directo, sin que lo apruebes."
+        return " y con el alta aprobada."
 
     # ---------- carga rápida: listas, chofer nuevo en un pedido, direcciones y canteras ----------
 
@@ -707,15 +711,32 @@ class Bot:
             partes += ["", f"⚠️ No entendí {len(mal)} línea{'s' if len(mal) > 1 else ''} (no las cargué):"] + mal
         if cmd == "/chofer" and cargados:
             partes += ["", "Todos con el alta aprobada: ya están en condiciones de pedir guías. Mandale a cada uno "
-                           "su link con los botones de abajo (lo toca, aprieta «Iniciar» y queda adentro), o que "
-                           "abran el bot y manden /alta y su DNI. Si algo quedó mal: /deshacer borra la lista entera."]
+                           "su link con los botones de abajo o mostrale su QR (te los mando abajo): lo toca o lo "
+                           "escanea, aprieta «Iniciar» y queda adentro. Si algo quedó mal: /deshacer borra la lista entera."]
         elif cargados:
             partes += ["", "Si algo quedó mal: /deshacer borra la lista entera. Todo: /flota " + que]
         texto = "\n".join(partes)
         if uid != self.admin:
             self.tg.enviar(self.admin, f"👷 {self._nombre_ayudante(uid)} cargó una lista:\n{texto}")
         botones = self._botones_invitacion(nuevos, lote) if cmd == "/chofer" else None
-        return self.tg.enviar(chat, texto, botones=botones)
+        enviado = self.tg.enviar(chat, texto, botones=botones)
+        if botones:
+            self._mandar_qrs(chat, nuevos)
+        return enviado
+
+    def _mandar_qrs(self, chat, dnis):
+        """El QR del link personal de cada chofer recién cargado, para mostrárselo o imprimirlo. Si la
+        imagen no sale, el link (que ya está en el botón) sirve igual."""
+        for dni in dnis:
+            link, chofer = self._link_bot(self._invitacion(dni)), chofer_por_dni(self.flota, dni)
+            if not link or not chofer:
+                continue
+            titulo = (f"QR de {chofer['nombre'].title()}: que lo escanee con el celular, toque «Iniciar» y queda "
+                      f"adentro. Sirve una sola vez (si se pierde: /invitar {dni}).\n{link}")
+            try:
+                self.tg.enviar_foto(chat, QR_SERVICIO + urllib.parse.quote(link, safe=""), titulo)
+            except Exception as e:  # noqa: BLE001 - el link ya salió en el botón
+                print(f"No salió el QR de {dni}: {type(e).__name__}: {e}", file=sys.stderr)
 
     # ---------- invitaciones: link personal, QR, aviso en el grupo y recordatorio ----------
 

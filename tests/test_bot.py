@@ -854,9 +854,13 @@ class TestComandosNuevos(unittest.TestCase):
     def test_chofer_confirma_en_una_linea(self):
         self.bot.procesar(msg(ADMIN, "/chofer 33.765.886 Santiago Muñoz"))
         self.assertEqual(self.tg.a(ADMIN)[-1]["texto"],
-                         "✅ Chofer agregado: SANTIAGO MUÑOZ (DNI 33765886) y con el alta aprobada: "
-                         "cuando mande /alta 33765886 entra directo, sin que lo apruebes."
-                         "\nO mandale su link personal con el botón: lo toca, aprieta «Iniciar» y queda adentro.")
+                         "✅ Chofer agregado: SANTIAGO MUÑOZ (DNI 33765886) y con el alta aprobada.\n"
+                         "Mandale su link con el botón o mostrale el QR que te mando abajo: lo toca o lo "
+                         "escanea, aprieta «Iniciar» y queda adentro.")
+        chat, url, titulo = self.tg.fotos[-1]  # y el QR de su link personal
+        self.assertEqual(chat, ADMIN)
+        self.assertIn("t.me%2Fguias_bot%3Fstart%3D", url)
+        self.assertIn("QR de Santiago Muñoz", titulo)
         self.bot.procesar(msg(ADMIN, "/chofer 33765886 Santiago Muñoz Perez"))
         self.assertIn("Chofer corregido: SANTIAGO MUÑOZ PEREZ", self.tg.a(ADMIN)[-1]["texto"])
         self.bot.procesar(msg(ADMIN, "/chofer 90000001 Chofer Ejemplo Uno"))
@@ -1427,7 +1431,8 @@ class TestChoferDaElAlta(unittest.TestCase):
 
     def test_si_todavia_no_pidio_su_primer_alta_entra_sin_aprobar(self):
         self.bot.procesar(msg(ADMIN, "/choferes 15234658 Pepe Honguito"))
-        self.assertIn("entra directo", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertIn("con el alta aprobada", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertNotIn("/alta", self.tg.a(ADMIN)[-1]["texto"])
         self.bot.procesar(msg(CHOFER, "/alta 15234658"))
         self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "15234658")
         self.assertIn("ya podés pedirnos guías", self.tg.a(CHOFER)[-1]["texto"])
