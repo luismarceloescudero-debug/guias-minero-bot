@@ -120,6 +120,10 @@ Iniciar en el bot nuevo.
     HORMISERV SRL por Telegram…"). El chofer toca el link, aprieta «Iniciar» y queda dado de alta sin
     escribir nada. El link **no vence**, pero sirve **una sola vez** y es un código al azar (no el DNI).
     `/invitar Honguito` (o el DNI) lo **renueva**: el anterior deja de andar.
+  - **Y su QR** (11/11): apenas se carga cada chofer, el bot te manda además la imagen del **QR de su link
+    personal**, para mostrárselo en la pantalla o imprimirlo. Mismo link: sirve una vez y `/invitar` lo
+    renueva. La confirmación ya no menciona el `/alta` (sigue andando igual, pero el camino es link o QR).
+    La imagen la arma api.qrserver.com, que ve ese link: por eso es de un solo uso.
   - **Bienvenida**: al quedar adentro (por link, `/alta` o aprobación) el chofer recibe "✅ Hola Pepe, ya
     podés pedirnos guías a HORMISERV SRL", más "como chofer de …" si es de otra empresa.
   - **Choferes de otras empresas**: `/Equipo/Choferes TRANSPORTES PEREZ` con la lista abajo (o la empresa
