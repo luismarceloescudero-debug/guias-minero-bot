@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import secrets
 import sys
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -65,14 +66,19 @@ MENU_ADMIN = MENU_TODOS + [("estado", "Modo, guías de hoy y pedidos pendientes"
                            ("pdf", "Los PDF de hoy que te faltan (o /pdf ID o link)")]
 # Permisos que Marcelo puede dar a un ayudante: cada uno habilita esos comandos. "alta" es aprobar las
 # altas de choferes y canteras (le llegan los pedidos con los botones). /permiso es solo de Marcelo.
-PERMISOS = {"alta": (), "chofer": ("/chofer", "/choferes"), "tractor": ("/tractor", "/tractores"),
+PERMISOS = {"alta": (), "chofer": ("/chofer", "/choferes", "/invitar", "/qr"), "tractor": ("/tractor", "/tractores"),
             "batea": ("/batea", "/bateas"), "baja": ("/baja",), "conjunto": ("/conjunto",),
             "flota": ("/flota",), "deshacer": ("/deshacer",), "parejas": ("/parejas",), "estado": ("/estado",),
             "pausa": ("/pausa", "/seguir"), "pdf": ("/pdf",), "prueba": ("/prueba",),
             "direcciones": (), "cantera": ()}  # /direcciones con datos y /cantera con datos: cargar
 PERMISO_DE = {c: k for k, cmds in PERMISOS.items() for c in cmds}
 MENU_ADMIN = MENU_ADMIN + [("permiso", "Dar permisos a un ayudante: /permiso Torres chofer alta"),
-                           ("permisos", "Quién ayuda y con qué")]
+                           ("permisos", "Quién ayuda y con qué"),
+                           ("invitar", "Link nuevo para un chofer: /invitar Pepe"),
+                           ("qr", "QR del bot para imprimir (no vence)")]
+EMPRESA = "HORMISERV SRL"  # la que pide las guías: va en la bienvenida de cada chofer
+# QR del bot (no vence: es el link al bot, sin datos de nadie). Telegram baja la imagen de este servicio.
+QR_SERVICIO = "https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=20&data="
 PALABRAS_DE_ALTA = {"CON", "SIN", "BATEA", "CHOFER", "EJES", "EJE", "DNI", "DE", "Y", "VA", "LO", "MANEJA"}
 
 
@@ -291,6 +297,7 @@ class Bot:
             partes.append(self._resumen_de(
                 ayer, f"🌙 Cierre del {(ahora - timedelta(days=1)).strftime('%d/%m')} "
                       f"(lo que entró después de las {desde_hora})"))
+        partes.append(self._sin_alta())
         partes = [x for x in partes if x]
         if not partes:
             return False  # un domingo tranquilo no merece un mensaje
@@ -447,9 +454,10 @@ class Bot:
             cmd = "/flota"
         if cmd == "/flota":  # /flota tractores + una lista abajo = cargar esa lista
             que, _, resto = arg.strip().partition("\n")
-            plural = {"tractores": "/tractores", "bateas": "/bateas", "choferes": "/choferes"}.get(normalizar(que))
+            primera, _, cabeza = que.strip().partition(" ")  # /Equipo/Choferes TRANSPORTES PEREZ: la empresa
+            plural = {"tractores": "/tractores", "bateas": "/bateas", "choferes": "/choferes"}.get(normalizar(primera))
             if plural and resto.strip():
-                cmd, arg = plural, resto
+                cmd, arg = plural, (cabeza.strip() + "\n" if cabeza.strip() else "") + resto
         if cmd == "/id":
             return self.tg.enviar(chat, f"Tu ID de Telegram es {uid}")
         if cmd == "/mejora":
@@ -463,6 +471,8 @@ class Bot:
                 return self.tg.enviar(chat, "Eso mandámelo por privado: tocá mi nombre y después «Enviar mensaje».",
                                       m["message_id"])
             return
+        if cmd == "/start" and arg.strip() and arg.strip() != "alta":  # link personal de invitación
+            return self._start_invitacion(uid, chat, arg.strip(), m)
         if cmd == "/start":
             return self.tg.enviar(chat, "Hola! Soy el bot de guías de Hormiserv.\n" + AYUDA_ALTA +
                                   "\nDespués, los choferes piden la guía así: guía a San Martín TR21 BA15\n"
@@ -487,6 +497,10 @@ class Bot:
             cmd = {"/choferes": "/chofer", "/tractores": "/tractor", "/bateas": "/batea"}[cmd]
         if cmd in ("/chofer", "/tractor", "/batea") and len([x for x in arg.splitlines() if x.strip()]) > 1:
             return self._carga_masiva(uid, chat, cmd, [x for x in arg.splitlines() if x.strip()])
+        if cmd == "/qr":
+            return self._qr(chat)
+        if cmd == "/invitar":
+            return self._invitar(chat, arg)
         if cmd in ("/flota", "/conjunto", "/batea", "/baja", "/tractor", "/chofer"):
             return self._propios(chat, cmd, arg, uid)
         if cmd == "/deshacer":
@@ -619,13 +633,17 @@ class Bot:
         self.estado.d["flota_cambios"].append(cambio)
         self.flota = aplicar_cambios(self.flota_base, self.estado.d["flota_cambios"])
         confirmacion = self._confirmacion(cmd, cambio, nuevo)
+        botones = None
         if cmd == "/chofer":
             confirmacion += self._alta_por_chofer(cambio["dni"])
+            botones = self._botones_invitacion([cambio["dni"]], cambio["cuando"])
+            if botones:
+                confirmacion += "\nO mandale su link personal con el botón: lo toca, aprieta «Iniciar» y queda adentro."
         self.estado.guardar()
         if uid != self.admin:  # Marcelo se entera de lo que cargan sus ayudantes
             self.tg.enviar(self.admin, f"👷 {self._nombre_ayudante(uid)} cargó: {confirmacion}\n"
                            "Si está mal: /deshacer")
-        return self.tg.enviar(chat, confirmacion)
+        return self.tg.enviar(chat, confirmacion, botones=botones)
 
     def _alta_por_chofer(self, dni):
         """/chofer también da el alta. Si el chofer ya mandó /alta (con un DNI que no estaba, o esperando
@@ -641,7 +659,7 @@ class Bot:
             self.estado.d["choferes"][str(cuenta["uid"])] = dni
             self.estado.d["altas_listas"].pop(dni, None)
             try:
-                self.tg.enviar(cuenta["chat"], f"✅ Listo {nombre}, ya podés pedir guías. Ej: guía a San Martín TR21 BA15")
+                self.tg.enviar(cuenta["chat"], self._bienvenida(dni))
             except Exception as e:  # noqa: BLE001 - el alta ya quedó; el aviso es extra
                 print(f"No pude avisarle el alta a {nombre}: {type(e).__name__}: {e}", file=sys.stderr)
             return " y dado de alta: ya le avisé que puede pedir guías."
@@ -656,39 +674,177 @@ class Bot:
         """/Equipo/Choferes, /Flota/Tractores o /Flota/Bateas con una línea por cada uno. Carga las que
         se entienden, dice cuáles no, y los choferes quedan con el alta aprobada."""
         lote = datetime.now(G.ART).isoformat(timespec="seconds")
-        cargados, mal = [], []
+        cargados, mal, nuevos = [], [], []
+        empresa = None
+        if cmd == "/chofer" and not re.search(r"\d", lineas[0]):  # 1ª línea sin DNI = la empresa de todos
+            empresa = " ".join(lineas.pop(0).upper().split())
         for linea in lineas:
             cambio, error = self._leer_linea(cmd, linea)
             if error:
                 mal.append(f"• {linea.strip()} → {error}")
                 continue
             cambio.update(cuando=lote[:16], lote=lote)
+            if empresa and cmd == "/chofer":
+                cambio["empresa"] = empresa
             if uid != self.admin:
                 cambio["por"] = uid
             self.estado.d["flota_cambios"].append(cambio)
             self.flota = aplicar_cambios(self.flota_base, self.estado.d["flota_cambios"])
             if cmd == "/chofer":
-                ya = " (ya tenía Telegram)" if self._alta_por_chofer(cambio["dni"]).startswith(" y dado") else ""
-                cargados.append(f"• {cambio['dni']} {cambio['nombre']}{ya}")
+                entro = self._alta_por_chofer(cambio["dni"]).startswith(" y dado")
+                cargados.append(f"• {cambio['dni']} {cambio['nombre']}{' (ya tenía Telegram: le avisé)' if entro else ''}")
+                if not entro:
+                    nuevos.append(cambio["dni"])
             elif cmd == "/tractor":
                 cargados.append(f"• {self._linea_tractor(cambio['tr'])}")
             else:
                 cargados.append(f"• {cambio['ba']} {cambio['dominio']} · {cambio['ejes']} ejes")
         self.estado.guardar()
         que = {"/chofer": "choferes", "/tractor": "tractores", "/batea": "bateas"}[cmd]
-        partes = [f"✅ {len(cargados)} {que} cargados:" if cargados else f"No cargué ningún {que[:-2]}."] + cargados
+        de = f" de {empresa.title()}" if empresa else ""
+        partes = [f"✅ {len(cargados)} {que}{de} cargados:" if cargados else f"No cargué ningún {que[:-2]}."] + cargados
         if mal:
             partes += ["", f"⚠️ No entendí {len(mal)} línea{'s' if len(mal) > 1 else ''} (no las cargué):"] + mal
         if cmd == "/chofer" and cargados:
-            partes += ["", "Todos con el alta aprobada: ya están en condiciones de pedir guías. Solo tienen que "
-                           "abrir el bot y mandar /alta y su DNI (entran sin que los apruebes). Si alguno ya tenía "
-                           "Telegram, le avisé yo. Si algo quedó mal: /deshacer borra la lista entera."]
+            partes += ["", "Todos con el alta aprobada: ya están en condiciones de pedir guías. Mandale a cada uno "
+                           "su link con los botones de abajo (lo toca, aprieta «Iniciar» y queda adentro), o que "
+                           "abran el bot y manden /alta y su DNI. Si algo quedó mal: /deshacer borra la lista entera."]
         elif cargados:
             partes += ["", "Si algo quedó mal: /deshacer borra la lista entera. Todo: /flota " + que]
         texto = "\n".join(partes)
         if uid != self.admin:
             self.tg.enviar(self.admin, f"👷 {self._nombre_ayudante(uid)} cargó una lista:\n{texto}")
-        return self.tg.enviar(chat, texto)
+        botones = self._botones_invitacion(nuevos, lote) if cmd == "/chofer" else None
+        return self.tg.enviar(chat, texto, botones=botones)
+
+    # ---------- invitaciones: link personal, QR, aviso en el grupo y recordatorio ----------
+
+    def _bienvenida(self, dni):
+        """Lo que recibe el chofer cuando queda dado de alta."""
+        chofer = chofer_por_dni(self.flota, dni) or {"nombre": "", "dni": dni}
+        nombre = chofer["nombre"].title().split(" ")[0] if chofer["nombre"] else ""
+        otra = chofer.get("empresa") and normalizar(chofer["empresa"]) != normalizar(EMPRESA)
+        de = f" como chofer de {chofer['empresa'].title()}" if otra else ""
+        return (f"✅ Hola {nombre}, ya podés pedirnos guías a {EMPRESA}{de}.\n"
+                "Pedila escribiendo acá, ej: guía a San Martín TR21 BA15\n" + AYUDA_MAPAS)
+
+    def _usuario_bot(self):
+        """El @usuario del bot (se pide una vez a Telegram y queda en el estado)."""
+        if not self.estado.d.get("bot_usuario"):
+            try:
+                self.estado.d["bot_usuario"] = (self.tg.yo() or {}).get("username")
+            except Exception as e:  # noqa: BLE001 - sin usuario no hay links, pero /alta sigue andando
+                print(f"No pude leer el usuario del bot: {type(e).__name__}: {e}", file=sys.stderr)
+        return self.estado.d.get("bot_usuario")
+
+    def _link_bot(self, dato="alta"):
+        usuario = self._usuario_bot()
+        return f"https://t.me/{usuario}?start={dato}" if usuario else None
+
+    def _invitacion(self, dni, renovar=False):
+        """El código del link personal de un chofer. No vence, pero sirve una sola vez; /invitar lo renueva
+        (y el anterior deja de andar). Es al azar: con el DNI cualquiera se haría pasar por el chofer."""
+        invitaciones = self.estado.d.setdefault("invitaciones", {})
+        viejo = next((k for k, v in invitaciones.items() if v["dni"] == dni), None)
+        if viejo and not renovar:
+            return viejo
+        invitaciones.pop(viejo, None)
+        codigo = secrets.token_urlsafe(12)
+        invitaciones[codigo] = {"dni": dni, "creado": datetime.now(G.ART).isoformat(timespec="minutes")}
+        return codigo
+
+    def _botones_invitacion(self, dnis, lote=None):
+        """Un botón por chofer que abre Telegram para mandarle su link (con el mensaje ya escrito), y
+        «Avisar en el grupo» si hay grupos."""
+        filas = []
+        for dni in dnis:
+            link = self._link_bot(self._invitacion(dni))
+            chofer = chofer_por_dni(self.flota, dni)
+            if not link or not chofer:
+                continue
+            texto = (f"Hola {chofer['nombre'].title().split(' ')[0]}! Ya podés pedirnos guías a {EMPRESA} por "
+                     "Telegram. Tocá este link y apretá «Iniciar»:")
+            compartir = "https://t.me/share/url?" + urllib.parse.urlencode({"url": link, "text": texto})
+            filas.append([(f"📨 Mandarle el link a {chofer['nombre'].title()}", compartir)])
+        if filas and lote and self.estado.d["grupos"]:
+            self.estado.d.setdefault("avisos_grupo", {})[lote[:19]] = list(dnis)
+            filas.append([("📢 Avisar en el grupo", f"grupo:{lote[:19]}")])
+        return filas or None
+
+    def _start_invitacion(self, uid, chat, codigo, m):
+        """El chofer tocó su link: queda dado de alta sin escribir nada."""
+        datos = self.estado.d.setdefault("invitaciones", {}).pop(codigo, None)
+        chofer = chofer_por_dni(self.flota, datos["dni"]) if datos else None
+        if not chofer:
+            return self.tg.enviar(chat, "Ese link ya se usó o se renovó. Pedile uno nuevo a Marcelo, o mandá /alta "
+                                  "y tu DNI, ej: /alta 12345678")
+        self.estado.d["choferes"][str(uid)] = chofer["dni"]
+        for lista in ("altas_listas", "altas_sin_lista"):
+            self.estado.d[lista].pop(chofer["dni"], None)
+        usuario = m["from"].get("username") or m["from"].get("first_name", "")
+        self.estado.guardar()
+        self.tg.enviar(self.admin, f"Alta por link: {chofer['nombre'].title()} entró con la cuenta de Telegram "
+                       f"«{usuario}».")
+        return self.tg.enviar(chat, self._bienvenida(chofer["dni"]))
+
+    def _invitar(self, chat, arg):
+        """/invitar <DNI o nombre>: link nuevo para un chofer (el anterior deja de andar)."""
+        solo = re.sub(r"[\s.]", "", arg)
+        dni = solo if chofer_por_dni(self.flota, solo) else chofer_mencionado(arg, self.flota)[0]
+        if not dni:
+            return self.tg.enviar(chat, "Decime el chofer: /invitar 14256389 o /invitar Honguito")
+        chofer = chofer_por_dni(self.flota, dni)
+        if dni in self.estado.d["choferes"].values():
+            return self.tg.enviar(chat, f"{chofer['nombre'].title()} ya está dado de alta en Telegram.")
+        self._invitacion(dni, renovar=True)
+        botones = self._botones_invitacion([dni])
+        self.estado.guardar()
+        if not botones:
+            return self.tg.enviar(chat, "No pude armar el link (no sé el usuario del bot). Que mande /alta y su DNI.")
+        return self.tg.enviar(chat, f"🔗 Link nuevo para {chofer['nombre'].title()} (el anterior ya no anda). "
+                              "Mandáselo con el botón.", botones=botones)
+
+    def _qr(self, chat):
+        """QR al bot para imprimir. No vence: es el link al bot, sin ningún dato personal."""
+        link = self._link_bot("alta")
+        if not link:
+            return self.tg.enviar(chat, "No pude armar el QR: no sé el usuario del bot.")
+        titulo = (f"Escaneá para pedir guías a {EMPRESA} por Telegram. Se abre el bot: tocá «Iniciar» y mandá "
+                  f"/alta y tu DNI. No vence.\n{link}")
+        try:
+            return self.tg.enviar_foto(chat, QR_SERVICIO + urllib.parse.quote(link, safe=""), titulo)
+        except Exception as e:  # noqa: BLE001 - sin la imagen, el link sirve igual
+            return self.tg.enviar(chat, f"No pude mandar la imagen del QR ({e}). El link: {link}")
+
+    def _aviso_grupo(self, uid, lote):
+        """Botón «Avisar en el grupo»: los saluda en los grupos del bot."""
+        dnis = self.estado.d.get("avisos_grupo", {}).pop(lote, None)
+        if not dnis:
+            return self.tg.enviar(uid, "Ese aviso ya se mandó.")
+        nombres = [chofer_por_dni(self.flota, d)["nombre"].title() for d in dnis if chofer_por_dni(self.flota, d)]
+        usuario = self._usuario_bot()
+        texto = (f"👋 Bienvenidos {', '.join(nombres)}: ya pueden pedirnos guías a {EMPRESA}. Primero abran el bot"
+                 + (f" (@{usuario})" if usuario else "") + ", toquen «Iniciar» y manden /alta y su DNI. Después "
+                 "pidan la guía acá o por privado, ej: guía a San Martín TR21 BA15")
+        for g in self.estado.d["grupos"]:
+            self.tg.enviar(g, texto)
+        self.estado.guardar()
+        return self.tg.enviar(uid, f"📢 Avisé en {len(self.estado.d['grupos'])} grupo(s).")
+
+    def _sin_alta(self, dias=2):
+        """Choferes y canteras cargados hace más de `dias` que todavía no entraron al bot."""
+        corte = (datetime.now(G.ART) - timedelta(days=dias)).isoformat()
+        lineas = []
+        for clave, cuando in self.estado.d["altas_listas"].items():
+            if cuando >= corte:
+                continue
+            if clave.startswith("cuit:"):
+                c = next((v for v in self._canteras().values() if v.get("cuit") == clave[5:]), None)
+                lineas.append(f"• {c['razon_social'] if c else formatear_cuit(clave[5:])} (cantera)")
+            elif chofer_por_dni(self.flota, clave):
+                lineas.append(f"• {chofer_por_dni(self.flota, clave)['nombre'].title()} → /invitar {clave}")
+        return (["⏳ Cargados hace más de 2 días que todavía no entraron al bot (llamalos o mandales el link):"]
+                + lineas) if lineas else []
 
     def _leer_linea(self, cmd, linea):
         """(cambio, error) de una línea de lista: «14256389 PEPE HONGUITO», «TR32 AF878MF 3» o
@@ -965,7 +1121,12 @@ class Bot:
         if q.startswith("chof"):
             dados = {v for v in self.estado.d["choferes"].values()}
             lineas = []
-            for c in sorted(f["choferes"], key=lambda c: c["nombre"]):
+            empresas = sorted({c.get("empresa") or EMPRESA for c in f["choferes"]},
+                              key=lambda e: (normalizar(e) != normalizar(EMPRESA), e))
+            for c in sorted(f["choferes"], key=lambda c: (empresas.index(c.get("empresa") or EMPRESA), c["nombre"])):
+                if len(empresas) > 1 and (not lineas or lineas[-1].startswith("•")) and \
+                        f"{(c.get('empresa') or EMPRESA)}:" not in lineas:
+                    lineas.append(f"{c.get('empresa') or EMPRESA}:")
                 sus = ", ".join(self._tractores_probables(c["dni"])) or "sin tractor"
                 estado = ("" if c["dni"] in dados else " · alta lista, falta su /alta"
                           if c["dni"] in self.estado.d["altas_listas"] else " · sin Telegram")
@@ -1157,8 +1318,7 @@ class Bot:
             self.estado.d["choferes"][str(uid)] = chofer["dni"]
             self.tg.enviar(self.admin, f"Alta: {chofer['nombre'].title()} entró con la cuenta de Telegram "
                            f"«{usuario}» (lo habían cargado con /chofer).")
-            return self.tg.enviar(chat, f"✅ Listo {chofer['nombre'].title()}, ya podés pedir guías. "
-                                  "Ej: guía a San Martín TR21 BA15")
+            return self.tg.enviar(chat, self._bienvenida(chofer["dni"]))
         self.estado.d["altas"][str(uid)] = {"dni": chofer["dni"], "chat": chat}
         for a in self._con_permiso("alta"):
             self.tg.enviar(a, f"Alta pedida: {chofer['nombre']} (DNI {chofer['dni']}) desde "
@@ -1212,6 +1372,11 @@ class Bot:
             if msg:
                 self.tg.quitar_botones(msg["chat"]["id"], msg["message_id"])
 
+        if accion == "grupo":
+            if not self.puede(uid, "chofer"):
+                return self.tg.responder_boton(q["id"], "Solo Marcelo.")
+            listo()
+            return self._aviso_grupo(uid, clave)
         if accion == "ejes":
             if not (self.puede(uid, "batea") or self.puede(uid, "tractor")):
                 return self.tg.responder_boton(q["id"], "Solo Marcelo carga la flota.")
@@ -1237,7 +1402,7 @@ class Bot:
                 if accion == "alta_ok":
                     self.estado.d["choferes"][clave] = alta["dni"]
                     nombre = chofer_por_dni(self.flota, alta["dni"])["nombre"].title()
-                    self.tg.enviar(alta["chat"], f"✅ Listo {nombre}, ya podés pedir guías. Ej: guía a San Martín TR21 BA15")
+                    self.tg.enviar(alta["chat"], self._bienvenida(alta["dni"]))
                     return contar(f"Alta aprobada: {nombre}.")
                 self.tg.enviar(alta["chat"], "Tu alta no fue aprobada. Hablá con Marcelo.")
                 return contar("Alta rechazada.")

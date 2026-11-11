@@ -200,7 +200,10 @@ def aplicar_cambios(flota, cambios):
             if ya:
                 ya["nombre"] = c["nombre"]
             else:
-                f["choferes"].append({"nombre": c["nombre"], "dni": c["dni"]})
+                ya = {"nombre": c["nombre"], "dni": c["dni"]}
+                f["choferes"].append(ya)
+            if c.get("empresa"):  # choferes de otras empresas (/Equipo/Choferes TRANSPORTES PEREZ)
+                ya["empresa"] = c["empresa"]
         elif op == "lugar":  # /direcciones Nombre; dirección
             f["lugares"][c["clave"]] = {k: c[k] for k in ("nombre", "alias", "buscar", "provincia", "depto",
                                                             "direccion") if k in c}
