@@ -267,7 +267,7 @@ batea los lleva todos atrás. La ficha de un tractor dibuja solo el tractor; la 
 - `tutorial-choferes.mp4`: entrar tocando el link que manda Marcelo (o escaneando el QR) y «Iniciar», la
   fórmula, pedir la guía, confirmar el camión de su último viaje cuando no lo dice, cambiar el destino con
   los botones y `/mejora`. Para el grupo de choferes.
-- `tutorial-marcelo.mp4`: el menú, `/chofer` con el botón «Mandarle el link», la carga rápida
+- `tutorial-marcelo.mp4`: el menú, `/chofer` con el botón «Mandarle el link» y el QR personal, la carga rápida
   (`/Equipo/Choferes`, `/Flota/Tractores`, `/Flota/Bateas`) y sus listas, el chofer nuevo dentro de un
   pedido, los conjuntos probables (`/conjunto` de respaldo), `/baja`, `/direcciones` y `/cantera`,
   ayudantes con `/permiso` y `/permisos`, `/qr` e `/invitar`, `/pdf` y mejoras.
