@@ -87,7 +87,7 @@ p { margin: 0; }
 .pildora small.escribe { color: #5eb5f7; }
 /* justify-content: flex-end hace que, si la charla no entra, se recorte ARRIBA (como un chat de verdad)
    y no abajo, que es donde estan los ultimos mensajes, los que importan. */
-.chat { position: absolute; inset: 0; overflow: hidden; padding: 92px 9px 66px; display: flex; flex-direction: column; gap: 6px; justify-content: flex-end; }
+.chat { position: absolute; inset: 82px 0 0; overflow: hidden; padding: 8px 9px 66px; display: flex; flex-direction: column; gap: 6px; justify-content: flex-end; }
 .fecha { align-self: center; background: rgba(30, 40, 52, .85); color: #fff; font-size: 13.5px; font-weight: 500; border-radius: 12px; padding: 3px 11px; margin-bottom: 4px; }
 .grupo-msj { display: flex; flex-direction: column; max-width: 86%; animation: aparecer .3s ease-out both; }
 .grupo-msj.yo { align-self: flex-end; }
@@ -118,7 +118,7 @@ p { margin: 0; }
 .mic svg { width: 24px; height: 24px; }
 .menu-btn { background: #3e8ef0; color: #fff; font-weight: 500; font-size: 16px; border-radius: 20px; padding: 7px 14px 7px 11px; position: relative; display: flex; align-items: center; gap: 6px; }
 .menu-btn.toca::after { content: ""; position: absolute; inset: -5px; border: 3px solid var(--amarillo); border-radius: 999px; animation: pulso 1s ease-out infinite; }
-.menu { position: absolute; left: 8px; right: 8px; bottom: 64px; z-index: 4; background: #1f2935; border-radius: 18px; padding: 6px 0; animation: sube .3s ease-out both; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+.menu { position: absolute; left: 8px; right: 8px; bottom: 64px; z-index: 4; max-height: 430px; overflow: hidden; background: #1f2935; border-radius: 18px; padding: 6px 0; animation: sube .3s ease-out both; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
 @keyframes sube { from { transform: translateY(30px); opacity: 0; } }
 .menu div { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 7px 16px; font-size: 15px; color: #fff; line-height: 1.2; }
 .menu b { font-weight: 400; }
@@ -146,6 +146,20 @@ p { margin: 0; }
 .ficha .ej { background: var(--telegram); color: #fff; }
 .ficha .ch { background: var(--verde); color: #fff; }
 .ficha .no { background: var(--rojo); color: #fff; text-decoration: line-through; }
+.ficha .qr { background: var(--ciruela); color: var(--amarillo); }
+.ficha svg.dib.cuadro { width: 128px; height: 128px; background: #fff; border-radius: 8px; }
+/* Link que se toca (la invitación de Marcelo) */
+.msj .link.toca { position: relative; display: inline-block; }
+.msj .link.toca::after { content: ""; position: absolute; inset: -4px -6px; border: 3px solid var(--amarillo); border-radius: 10px; animation: pulso 1s ease-out infinite; }
+/* Chat con una persona (antes de abrir el bot): avatar con la inicial */
+.inicial { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(#f0a35e, #e0793b); display: grid; place-items: center; font-weight: 500; font-size: 18px; flex: none; }
+/* Bot que todavía no se abrió: Telegram pone el botón INICIAR donde se escribe */
+.iniciar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; height: 70px; display: grid; place-items: center; background: #1f2935; text-align: center; font-weight: 500; font-size: 17px; letter-spacing: .06em; color: #5eb5f7; }
+.iniciar span { position: relative; padding: 6px 18px; }
+.iniciar span::after { content: ""; position: absolute; inset: -4px; border: 3px solid var(--amarillo); border-radius: 12px; animation: pulso 1s ease-out infinite; }
+/* Foto en el chat (el QR que manda /qr) */
+.foto { background: #fff; border-radius: 10px; padding: 8px; width: 170px; margin-bottom: 6px; }
+.foto svg { display: block; width: 100%; height: auto; }
 </style>
 </head>
 <body>
@@ -273,11 +287,18 @@ var ICONOS = {
 var ARCHIVO = '<svg width="30" height="30" viewBox="0 0 50 50"><path d="M12 4 h18 l10 10 v32 h-28z" fill="#fff" stroke="#d6453d" stroke-width="3"/><text x="26" y="36" text-anchor="middle" font-size="11" font-weight="700" fill="#d6453d" font-family="sans-serif">PDF</text></svg>';
 
 var GUION = null, actual = -1, inicios = [], pintado = "";
+// QR de verdad (lo arma hacer_videos.py con el link al bot, el mismo que da /qr): se puede escanear del video.
+var QR_SVG = "";
 
 function cargar(g) {
   GUION = g; inicios = []; var t = 0;
   g.forEach(function (e) { inicios.push(t); t += e.dur; });
   return t;
+}
+
+var PILDORA_BOT = '<img src="../marca/avatar-bot.png" alt=""><span class="nombre">Guías Hormiserv<small id="sub">bot</small></span>';
+function pildoraPersona(o) {
+  return '<span class="inicial">' + esc(o.inicial) + '</span><span class="nombre">' + esc(o.nombre) + '<small id="sub">' + esc(o.sub || "en línea") + '</small></span>';
 }
 
 function esc(s) { var d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
@@ -307,7 +328,7 @@ function armar(e) {
       '<div class="paso"><span class="num">' + (e.numero ? '<b>' + e.numero + '</b>' : '') + ICONO(e.icono) + '</span>' +
       '<span><h3>' + esc(e.titulo) + '</h3><p>' + esc(e.texto) + '</p></span></div>' +
       (e.ficha ? fichaHTML(e.ficha) : '') +
-      '<div class="celu"><div class="pantalla"><div class="chat" id="chat"></div><div class="estado-cel"><span>14:45</span><span><svg viewBox="0 0 80 14"><path d="M6 3a7 7 0 0 1 8 0l-1 1.5a5 5 0 0 0-6 0zM8 6.5a3.5 3.5 0 0 1 4 0L10 9.5z" fill="#fff"/><path d="M22 12 L34 1 V12z" fill="#fff"/><rect x="42" y="2" width="9" height="11" rx="1.6" fill="#fff"/><rect x="44.5" y="0.5" width="4" height="2" fill="#fff"/><text x="54" y="12" font-size="12" font-family="Roboto, Arial" font-weight="500" fill="#fff">58%</text></svg></span></div><div class="barra"><span class="redondo"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z" fill="#fff"/></svg></span><span class="pildora"><img src="../marca/avatar-bot.png" alt=""><span class="nombre">Guías Hormiserv<small id="sub">bot</small></span></span><span class="redondo"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2" fill="#fff"/><circle cx="12" cy="12" r="2.2" fill="#fff"/><circle cx="12" cy="19" r="2.2" fill="#fff"/></svg></span></div><div class="entrada"><div class="caja"><span class="menu-btn" id="menuBtn"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M3 6h18M3 12h18M3 18h18" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg>Menú</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#7f8c99" stroke-width="2"/><circle cx="9" cy="10" r="1.3" fill="#7f8c99"/><circle cx="15" cy="10" r="1.3" fill="#7f8c99"/><path d="M8 14.5a5 5 0 0 0 8 0" fill="none" stroke="#7f8c99" stroke-width="2" stroke-linecap="round"/></svg><span class="texto">Mensaje</span><svg viewBox="0 0 24 24"><path d="M16.5 6.5v10a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v10.5a1.5 1.5 0 0 1-3 0V6.5" fill="none" stroke="#7f8c99" stroke-width="2" stroke-linecap="round"/></svg></div><span class="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span></div><div id="menuSitio"></div>' + (e.buscar ? '<div class="buscador" id="buscador"></div>' : '') + '</div></div>';
+      '<div class="celu"><div class="pantalla"><div class="chat" id="chat"></div><div class="estado-cel"><span>14:45</span><span><svg viewBox="0 0 80 14"><path d="M6 3a7 7 0 0 1 8 0l-1 1.5a5 5 0 0 0-6 0zM8 6.5a3.5 3.5 0 0 1 4 0L10 9.5z" fill="#fff"/><path d="M22 12 L34 1 V12z" fill="#fff"/><rect x="42" y="2" width="9" height="11" rx="1.6" fill="#fff"/><rect x="44.5" y="0.5" width="4" height="2" fill="#fff"/><text x="54" y="12" font-size="12" font-family="Roboto, Arial" font-weight="500" fill="#fff">58%</text></svg></span></div><div class="barra"><span class="redondo"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z" fill="#fff"/></svg></span><span class="pildora" id="pildora">' + PILDORA_BOT + '</span><span class="redondo"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2" fill="#fff"/><circle cx="12" cy="12" r="2.2" fill="#fff"/><circle cx="12" cy="19" r="2.2" fill="#fff"/></svg></span></div><div class="entrada"><div class="caja"><span class="menu-btn" id="menuBtn"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M3 6h18M3 12h18M3 18h18" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></svg>Menú</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#7f8c99" stroke-width="2"/><circle cx="9" cy="10" r="1.3" fill="#7f8c99"/><circle cx="15" cy="10" r="1.3" fill="#7f8c99"/><path d="M8 14.5a5 5 0 0 0 8 0" fill="none" stroke="#7f8c99" stroke-width="2" stroke-linecap="round"/></svg><span class="texto">Mensaje</span><svg viewBox="0 0 24 24"><path d="M16.5 6.5v10a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v10.5a1.5 1.5 0 0 1-3 0V6.5" fill="none" stroke="#7f8c99" stroke-width="2" stroke-linecap="round"/></svg></div><span class="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span></div><div id="menuSitio"></div><div id="iniSitio"></div>' + (e.buscar ? '<div class="buscador" id="buscador"></div>' : '') + '</div></div>';
   }
   // Lo que todavía no entró se esconde (la animación "entra" lo trae a su tiempo).
 }
@@ -321,6 +342,7 @@ function interno(f, clase) {
 function fichaHTML(f) {
   var esBatea = f.tipo === "batea" || f.tipo === "baja", n = ejesDeFicha(f);
   var dib = f.tipo === "persona" ? ICONOS.persona.replace('<svg ', '<svg class="dib" ') :
+    f.tipo === "qr" ? QR_SVG.replace('<svg ', '<svg class="dib cuadro" ') :
     camion("dib" + (f.tipo === "tractor" ? " solo" : ""),
       esBatea ? "6 16 206 120" : f.tipo === "tractor" ? "194 0 118 136" : "0 0 312 136",
       interno(f, "tr"), interno(f, "ba") || interno(f, "no"),
@@ -340,11 +362,13 @@ function burbuja(m) {
   var d = document.createElement("div");
   d.className = "msj";
   if (m.guia) {
-    d.innerHTML = '✅ Guía emitida\nChofer: JUAN PEREZ · TR21 – BA15\n<span class="link">transporteminero.mendoza.gov.ar/guiadownload/…</span>' + HORA;
+    var gu = typeof m.guia === "object" ? m.guia : {};
+    var quien = gu.chofer || "JUAN PEREZ", tr = gu.tr || "TR21", ba = gu.ba || "BA15";
+    d.innerHTML = '✅ Guía emitida\nChofer: ' + esc(quien) + ' · ' + esc(tr) + ' – ' + esc(ba) + '\n<span class="link">transporteminero.mendoza.gov.ar/guiadownload/…</span>' + HORA;
     g.appendChild(d);
     var f = document.createElement("div"); f.className = "msj"; f.style.marginTop = "6px";
     f.innerHTML = '<div class="archivo">' + ARCH + '<span><b>guia-6aec62107f.pdf</b><small>251,1 KB PDF</small></span></div>' +
-      '<div class="pie-archivo">Guía 6aec62107f – JUAN PEREZ' + HORA + '</div>';
+      '<div class="pie-archivo">Guía 6aec62107f – ' + esc(quien) + HORA + '</div>';
     g.appendChild(f);
     return g;
   }
@@ -354,7 +378,8 @@ function burbuja(m) {
     g.appendChild(d);
     return g;
   }
-  d.innerHTML = esc(m.txt) + HORA;
+  d.innerHTML = (m.foto ? '<div class="foto">' + QR_SVG + '</div>' : '') + esc(m.txt) +
+    (m.link ? '\n<span class="link' + (m.toca_link ? ' toca' : '') + '">' + esc(m.link) + '</span>' : '') + HORA;
   g.appendChild(d);
   if (m.botones) {
     var b = document.createElement("div"); b.className = "botones";
@@ -381,18 +406,24 @@ function pintar(t) {
   var e = GUION[s], tl = t - inicios[s];
   if (s !== actual) { armar(e); actual = s; pintado = ""; }
   if (e.tipo === "paso") {
-    var vis = (e.charla || []).filter(function (m) { return tl >= m.t; });
-    var escribe = (e.charla || []).some(function (m) { return m.de === "bot" && tl >= m.t - 0.9 && tl < m.t; });
+    // Con "otro", la escena arranca en el chat con una persona (Marcelo manda el link) y después pasa al bot.
+    var conOtro = !!(e.otro && tl < e.otro.hasta);
+    var deAhora = (e.charla || []).filter(function (m) { return (m.en === "otro") === conOtro; });
+    var vis = deAhora.filter(function (m) { return tl >= m.t; });
+    var escribe = !conOtro && deAhora.some(function (m) { return m.de === "bot" && tl >= m.t - 0.9 && tl < m.t; });
     var menu = e.menu && tl >= e.menu.t;
-    var firma = vis.length + "|" + escribe + "|" + menu;
+    var iniciar = !!(e.iniciar && !conOtro && tl < e.iniciar.hasta);
+    var firma = vis.length + "|" + escribe + "|" + menu + "|" + conOtro + "|" + iniciar;
     if (firma !== pintado) {
       pintado = firma;
+      document.getElementById("pildora").innerHTML = conOtro ? pildoraPersona(e.otro) : PILDORA_BOT;
+      document.getElementById("iniSitio").innerHTML = iniciar ? '<div class="iniciar"><span>INICIAR</span></div>' : "";
       var chat = document.getElementById("chat");
       chat.innerHTML = "";
       if (vis.length) { var fe = document.createElement("div"); fe.className = "fecha"; fe.textContent = "Hoy"; chat.appendChild(fe); }
       vis.forEach(function (m) { chat.appendChild(burbuja(m)); });
       var sub = document.getElementById("sub");
-      sub.textContent = escribe ? "escribiendo…" : "bot";
+      if (!conOtro) sub.textContent = escribe ? "escribiendo…" : "bot";
       sub.className = escribe ? "escribe" : "";
       var btn = document.getElementById("menuBtn");
       btn.classList.toggle("toca", !!(e.menu && tl >= e.menu.t - 1.2));

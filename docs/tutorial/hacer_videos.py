@@ -1,14 +1,17 @@
 """Arma los dos videos tutoriales del bot, con el mismo dibujo que el flyer "Guía Fácil Hormiserv".
 
-- choferes: cómo pedir la guía en 5 pasos (más /mejora). Sin comandos de admin.
-- marcelo: el panel de Marcelo (menú, choferes, bateas, tractores, conjuntos, bajas, flota, /pdf, mejoras).
+- choferes: entrar con el link de Marcelo o el QR, la fórmula, pedir la guía (y confirmar el camión del último
+  viaje), otro destino y /mejora. Sin comandos de admin.
+- marcelo: el panel de Marcelo (menú, /chofer con el link, carga rápida /Equipo/Choferes y /Flota/Tractores,
+  listas, chofer nuevo en el pedido, conjuntos probables, /baja, /direcciones y /cantera, ayudantes con
+  /permiso, /qr e /invitar, /pdf y mejoras).
 
 Cada escena se dibuja en escenario.html (el estilo del flyer con un celular igual a Telegram de Android;
 Chromium con Playwright, 540x960 a escala 2 = 1080x1920),
 con voz en off argentina (edge-tts, es-AR-TomasNeural) y se une con ffmpeg. Datos de ejemplo inventados.
 
 Uso:  python docs/tutorial/hacer_videos.py <carpeta de salida> [choferes|marcelo]
-Requiere: pip install playwright edge-tts  ·  python -m playwright install chromium  ·  ffmpeg en el PATH
+Requiere: pip install playwright edge-tts qrcode  ·  python -m playwright install chromium  ·  ffmpeg en el PATH
 """
 import json
 import subprocess
@@ -25,24 +28,54 @@ POS = 1.1    # pausa al final de cada escena
 # En "charla", f = momento (fracción de la narración) en que aparece el mensaje.
 # Lo que dice la voz va escrito como se pronuncia ("barra alta", "te erre veintiuno").
 
+# Textos del bot copiados de bot/flujo.py (_bienvenida, /start, _pedir_confirmacion, _confirmacion,
+# _alta_por_chofer, _carga_masiva, _permiso, _qr...). Si cambian allá, cambiarlos acá.
+EMPRESA = "HORMISERV SRL"
+LINK_QR = "https://t.me/mescudero_bot?start=alta"  # el mismo link que da /qr (no vence, sin datos de nadie)
+BIENVENIDA_JUAN = ("✅ Hola Juan, ya podés pedirnos guías a HORMISERV SRL.\n"
+                   "Pedila escribiendo acá, ej: guía a San Martín TR21 BA15\n"
+                   "Las direcciones de las plantas, con link para abrirlas en el mapa: /direcciones")
+START = ("Hola! Soy el bot de guías de Hormiserv.\nPara darte de alta:\n"
+         "• Chofer: /alta y tu DNI o CUIL, ej: /alta 12345678\n"
+         "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.\n"
+         "Después, los choferes piden la guía así: guía a San Martín TR21 BA15")
+BOTONES_CONF = [["✅ Sí, es así"], ["👤 Otro chofer", "🚛 Otro conjunto"], ["📍 Otro origen", "📍 Otro destino"]]
+MAPA_TUNUYAN = "https://www.google.com/maps/search/?api=1&query=RN40%20Km%2078%2C%20Tunuy%C3%A1n"
+MAPA_SAN_MARTIN = "https://www.google.com/maps/search/?api=1&query=RN7%20Lateral%20Sur%20Km%201002"
+
+
+def confirmar(destino, mapa, probable=False):
+    return ("Hola Juan! Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PEREZ (DNI 12345678)\n"
+            f"🚛 TR21 (AB123CD) con BA15 (AE111AE), 6 ejes\n📍 Ripiera Luján → {destino}\n{mapa}"
+            + ("\n🔁 Es el conjunto de su último viaje: si cambió, tocá «Otro conjunto»." if probable else ""))
+
+
 CHOFERES = [
     {"tipo": "portada", "fondo": "amarillo", "chip": "Hormiserv · para choferes",
      "titulo": "¡Pedí tu guía en 5 pasos!",
      "texto": "Con el celular, por Telegram. El bot hace la guía y te manda el link y el PDF. Así de fácil.",
      "chip2": "Bot: @mescudero_bot",
      "voz": "¡Hola! Te muestro cómo pedir tu guía de Hormiserv por Telegram. Son cinco pasos, y es muy fácil."},
-    {"tipo": "paso", "numero": 1, "icono": "celu", "etiqueta": "Paso 1 de 5", "titulo": "Abrí el bot",
-     "texto": "En Telegram tocá la lupa, escribí Guías Hormiserv, abrilo y tocá INICIAR.",
-     "buscar": {"desde": 0.08, "toca": 0.4, "hasta": 0.55, "texto": "Guías Hormiserv"},
-     "charla": [{"de": "yo", "txt": "/start", "f": 0.62},
-                {"de": "bot", "txt": "¡Hola! Soy el bot de guías de Hormiserv. Para empezar mandá /alta y tu DNI.", "f": 0.82}],
-     "voz": "Paso uno. En Telegram, tocá la lupa y escribí: Guías Hormiserv. Tocá el bot, después Iniciar, y el bot te saluda."},
-    {"tipo": "paso", "numero": 2, "icono": "carnet", "etiqueta": "Paso 2 de 5", "titulo": "Decí quién sos",
-     "texto": "Escribí /alta y tu DNI (o tu CUIL). Se hace una sola vez. Esperá el OK de Marcelo.",
-     "charla": [{"de": "yo", "txt": "/alta 12345678", "f": 0.3},
-                {"de": "bot", "txt": "Listo, Marcelo tiene que aprobar tu alta. Te aviso.", "f": 0.55},
-                {"de": "bot", "txt": "✅ Listo, ya podés pedir guías.", "f": 0.85}],
-     "voz": "Paso dos, una sola vez. Escribí barra alta, y tu DNI. Cuando Marcelo te aprueba, el bot te avisa."},
+    {"tipo": "paso", "numero": 1, "icono": "celu", "etiqueta": "Paso 1 de 5", "titulo": "Tocá tu link",
+     "texto": "Marcelo te manda un link por Telegram. Tocalo y apretá INICIAR. Listo: ya estás adentro.",
+     "otro": {"nombre": "Marcelo", "inicial": "M", "hasta": 0.4}, "iniciar": {"hasta": 0.56},
+     "charla": [{"en": "otro", "de": "bot", "f": 0.06,
+                 "txt": "Hola Juan! Ya podés pedirnos guías a HORMISERV SRL por Telegram. Tocá este link y apretá «Iniciar»:",
+                 "link": "https://t.me/mescudero_bot?start=k7Qx2pLm9aZr", "toca_link": True},
+                {"de": "yo", "txt": "/start", "f": 0.58},
+                {"de": "bot", "txt": BIENVENIDA_JUAN, "f": 0.72}],
+     "voz": "Paso uno. Marcelo te manda un link por Telegram. Tocalo, y en el bot apretá Iniciar. "
+            "Listo: el bot te da la bienvenida, y ya podés pedir guías. No tenés que escribir nada más."},
+    {"tipo": "paso", "numero": 2, "icono": "carnet", "etiqueta": "Paso 2 de 5", "titulo": "¿Sin link? Escaneá el QR",
+     "texto": "Con la cámara del celu escaneá el QR del bot. Tocá INICIAR y mandá /alta y tu DNI. Una sola vez.",
+     "ficha": {"tipo": "qr", "f": 0.0, "datos": [["qr", "Escaneá con la cámara"], ["ej", "@mescudero_bot"]]},
+     "iniciar": {"hasta": 0.3},
+     "charla": [{"de": "yo", "txt": "/start", "f": 0.32},
+                {"de": "bot", "txt": START, "f": 0.42},
+                {"de": "yo", "txt": "/alta 12345678", "f": 0.64},
+                {"de": "bot", "txt": BIENVENIDA_JUAN, "f": 0.8}],
+     "voz": "Paso dos, si no tenés el link. Escaneá este QR con la cámara del celular. Se abre el bot: tocá Iniciar, "
+            "y mandá barra alta, y tu DNI. Se hace una sola vez. Si Marcelo ya te cargó, entrás directo."},
     {"tipo": "formula", "fondo": "papel", "etiqueta": "La fórmula mágica", "titulo": "Escribí siempre estas 4 piezas",
      "bloques": [["guía a", "la palabra", 0.2], ["San Martín", "adónde vas", 0.35],
                  ["TR21", "tu tractor", 0.5], ["BA15", "tu batea", 0.62]],
@@ -54,126 +87,196 @@ CHOFERES = [
      "charla": [{"de": "yo", "txt": "guía a San Martín TR21 BA15", "f": 0.25},
                 {"de": "bot", "guia": True, "f": 0.7}],
      "voz": "Paso tres. Mandá el pedido con la fórmula, en el chat del bot o en el grupo. Si está todo, la guía sale directo."},
-    {"tipo": "paso", "numero": 4, "icono": "ok", "etiqueta": "Paso 4 de 5", "titulo": "Si falta algo, confirmá",
-     "texto": "El bot te muestra quién maneja, el camión y el viaje. Si está bien, tocá Sí. Si no, Otro chofer u Otro conjunto.",
-     "charla": [{"de": "yo", "txt": "guía a San Martín", "f": 0.12},
-                {"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 Ripiera Luján → Planta San Martín\nhttps://maps.google.com/?q=RN7+Lateral+Sur+Km+1002",
-                 "botones": [["✅ Sí, es así"], ["👤 Otro chofer", "🚛 Otro conjunto"],
-                             ["📍 Otro origen", "📍 Otro destino"]], "f": 0.35},
-                {"de": "yo", "txt": "✅ Sí, es así", "f": 0.8}],
-     "voz": "Paso cuatro. Si falta algo, o el camión es de otro chofer, el bot te muestra quién maneja, el camión y el viaje. "
-            "Si está bien, tocá Sí. Si no, tocá Otro chofer, u Otro conjunto."},
+    {"tipo": "paso", "numero": 4, "icono": "ok", "etiqueta": "Paso 4 de 5", "titulo": "¿Sin el camión? Confirmá",
+     "texto": "Si no decís tractor ni batea, el bot te propone los de tu último viaje. Si está bien, tocá Sí. Si cambió, Otro conjunto.",
+     "charla": [{"de": "yo", "txt": "guía a Tunuyán", "f": 0.1},
+                {"de": "bot", "txt": confirmar("Planta Tunuyán", MAPA_TUNUYAN, probable=True),
+                 "botones": BOTONES_CONF, "f": 0.3},
+                {"de": "yo", "txt": "✅ Sí, es así", "f": 0.86}],
+     "voz": "Paso cuatro. Si pedís la guía sin decir el tractor ni la batea, por ejemplo: guía a Tunuyán, "
+            "el bot te propone el camión de tu último viaje, y te pregunta. Si está bien, tocá Sí. "
+            "Si cambiaste de camión, tocá Otro conjunto. Y si maneja otro, Otro chofer."},
     {"tipo": "paso", "numero": 5, "icono": "guia", "etiqueta": "Paso 5 de 5", "titulo": "¡Llegó tu guía!",
      "texto": "Te llega el link y el PDF de la guía. Guardalo y mostralo en el control cuando te lo pidan.",
      "charla": [{"de": "bot", "guia": True, "f": 0.25}],
      "voz": "Paso cinco. ¡Llegó tu guía! Te llega el link y el PDF. Guardalo, y mostralo en el control cuando te lo pidan."},
-    {"tipo": "paso", "icono": "lista", "etiqueta": "Nuevo", "titulo": "¿Te cambian el viaje?",
+    {"tipo": "paso", "icono": "lista", "etiqueta": "Además", "titulo": "¿Te cambian el viaje?",
      "texto": "Tocá Otro origen u Otro destino y elegí la dirección de la lista. No hace falta escribirla: "
                "el bot te manda el link al mapa.",
-     "charla": [{"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 Ripiera Luján → Planta San Martín",
-                 "botones": [["✅ Sí, es así"], ["👤 Otro chofer", "🚛 Otro conjunto"],
-                             ["📍 Otro origen", "📍 Otro destino"]], "toca": "📍 Otro destino", "f": 0.15},
+     "charla": [{"de": "bot", "txt": confirmar("Planta San Martín", MAPA_SAN_MARTIN),
+                 "botones": BOTONES_CONF, "toca": "📍 Otro destino", "f": 0.12},
                 {"de": "bot", "txt": "¿A qué destino va? Tocá una dirección:",
                  "botones": [["📍 Planta Principal", "📍 Planta San Martín"],
-                             ["📍 Planta Tunuyán", "📍 Planta Luján"]], "toca": "📍 Planta Tunuyán", "f": 0.52},
-                {"de": "bot", "txt": "Antes de emitir la guía, confirmá:\n👤 Chofer: JUAN PÉREZ\n🚛 TR21 con BA15, 6 ejes\n📍 Ripiera Luján → Planta Tunuyán\nhttps://maps.google.com/?q=RN40+Km+78",
-                 "botones": [["✅ Sí, es así"]], "f": 0.85}],
-     "voz": "Y algo nuevo. Si te cambian el viaje, no hace falta escribir nada: tocá Otro origen, u Otro destino, "
+                             ["📍 Planta Tunuyán", "📍 Planta Luján"]], "toca": "📍 Planta Tunuyán", "f": 0.5},
+                {"de": "bot", "txt": confirmar("Planta Tunuyán", MAPA_TUNUYAN),
+                 "botones": [["✅ Sí, es así"]], "f": 0.84}],
+     "voz": "Si te cambian el viaje, no hace falta escribir nada: tocá Otro origen, u Otro destino, "
             "y elegí la dirección de la lista. El bot te vuelve a mostrar el viaje, con el link al mapa, "
             "para que lo confirmes."},
-    {"tipo": "paso", "icono": "idea", "etiqueta": "Nuevo", "titulo": "¿Querés que el bot cambie algo?",
+    {"tipo": "paso", "icono": "idea", "etiqueta": "Además", "titulo": "¿Querés que el bot cambie algo?",
      "texto": "Escribí /mejora y contá qué querés. Le llega directo a Marcelo.",
      "charla": [{"de": "yo", "txt": "/mejora que me avise cuando sale la guía", "f": 0.45},
                 {"de": "bot", "txt": "Recibido, se lo pasé a Marcelo.", "f": 0.8}],
-     "voz": "Y algo nuevo: si querés que el bot haga algo distinto, escribí barra mejora, y contalo. Le llega directo a Marcelo."},
+     "voz": "Y si querés que el bot haga algo distinto, escribí barra mejora, y contalo. Le llega directo a Marcelo."},
     {"tipo": "cierre", "fondo": "ciruela", "titulo": "¡Buen viaje!",
      "texto": "Si el bot tarda, esperá 1 o 2 minutos y no lo mandes de nuevo.",
      "voz": "Si el bot tarda, esperá uno o dos minutos, y no lo mandes de nuevo. ¡Buen viaje!"},
 ]
 
-MENU_ADMIN = [("/estado", "Modo, guías de hoy y pedidos pendientes"), ("/flota", "Tractores, bateas y choferes"),
-              ("/direcciones", "Las direcciones, con link al mapa"),
-              ("/chofer", "Agregar o corregir chofer"), ("/tractor", "Agregar tractor"),
-              ("/batea", "Agregar batea"), ("/conjunto", "Chofer de un tractor"), ("/baja", "Dar de baja una batea"),
-              ("/deshacer", "Deshacer el último cambio"), ("/parejas", "Qué conjuntos registrar"),
-              ("/pausa", "Pausar la emisión automática"), ("/seguir", "Reanudar la emisión automática"),
-              ("/prueba", "Probar el sistema"), ("/pdf", "Los PDF de hoy que te faltan")]
+# El menú real del admin (el que el bot carga en Telegram): [comando, descripción].
+MENU_ADMIN = [("/" + c, d) for c, d in [
+    ("start", "Cómo usar el bot"), ("alta", "Darte de alta: /alta y tu DNI (o CUIT y razón social)"),
+    ("id", "Ver tu ID de Telegram"), ("mejora", "Pedir un cambio en el bot: /mejora y qué querés"),
+    ("direcciones", "Las direcciones de las plantas, con link al mapa"),
+    ("estado", "Modo, guías de hoy y pedidos pendientes"),
+    ("flota", "Ver la flota: /flota tractores · bateas · choferes · todo"),
+    ("chofer", "Agregar o corregir chofer: /chofer DNI NOMBRE APELLIDO"),
+    ("tractor", "Agregar tractor: /tractor TR40 AB123CD 3 Torres"),
+    ("batea", "Agregar batea: /batea BA23 AB123CD (te pregunto los ejes)"),
+    ("conjunto", "Chofer de un tractor: /conjunto TR18 Torres"), ("baja", "Dar de baja una batea: /baja BA14"),
+    ("deshacer", "Deshacer el último cambio de flota"),
+    ("parejas", "Qué conjuntos conviene registrar: /parejas 3 meses"),
+    ("pausa", "Pausar la emisión automática"), ("seguir", "Reanudar la emisión automática"),
+    ("prueba", "Probar el sistema (con un pedido: guía REAL)"),
+    ("pdf", "Los PDF de hoy que te faltan (o /pdf ID o link)"),
+    ("permiso", "Dar permisos a un ayudante: /permiso Torres chofer alta"), ("permisos", "Quién ayuda y con qué"),
+    ("invitar", "Link nuevo para un chofer: /invitar Pepe"), ("qr", "QR del bot para imprimir (no vence)")]]
+
+PEPE_CARGADO = ("✅ Chofer agregado: PEPE HONGUITO (DNI 14256389) y con el alta aprobada: cuando mande "
+                "/alta 14256389 entra directo, sin que lo apruebes.\n"
+                "O mandale su link personal con el botón: lo toca, aprieta «Iniciar» y queda adentro.")
+BOTONES_PEPE = [["📨 Mandarle el link a Pepe Honguito"], ["📢 Avisar en el grupo"]]
+MIS_CAMIONES = ("\nPara que salga como propio en la guía, cargalo también en Mis Camiones del sistema "
+                "(si no, sale como terceros). Todo: /flota")
 
 # "ficha": cómo queda el camión después del comando (aparece en f). datos: [clase, texto]
-# clases: tr (tractor), ba (batea), ej (ejes), ch (chofer), no (dado de baja).
-# Sin parejas fijas (PR #33): la batea se dice en cada pedido, así que el tractor y la batea se cargan por separado.
+# clases: tr (tractor), ba (batea), ej (ejes), ch (chofer), no (dado de baja), qr.
+# Sin parejas fijas (PR #33) y con conjuntos probables (PR #52): el camión sale del último viaje del chofer.
 MARCELO = [
     {"tipo": "portada", "fondo": "amarillo", "chip": "Hormiserv · para Marcelo", "titulo": "Tu panel de control",
-     "texto": "Sumá choferes, camiones y bateas escribiéndole al bot. Por privado, en tu chat con él.",
+     "texto": "Sumá choferes, camiones, direcciones y ayudantes escribiéndole al bot. Por privado, en tu chat con él.",
      "chip2": "Solo vos ves estos comandos",
-     "voz": "Marcelo, este video es para vos. Te muestro cómo cargar choferes, tractores y bateas, "
-            "escribiéndole al bot por privado."},
+     "voz": "Marcelo, este video es para vos. Te muestro cómo cargar choferes, camiones, direcciones y ayudantes, "
+            "y cómo invitar a los choferes, escribiéndole al bot por privado."},
     {"tipo": "paso", "icono": "menu", "etiqueta": "Primero", "titulo": "Tocá Menú",
      "texto": "Abajo a la izquierda. Ahí están todos tus comandos: no hace falta acordárselos.",
      "charla": [], "menu": {"f": 0.3, "items": MENU_ADMIN},
      "voz": "Abajo a la izquierda está el botón Menú. Ahí tenés todos tus comandos, así no tenés que acordártelos."},
     {"tipo": "paso", "numero": 1, "icono": "persona", "etiqueta": "Choferes", "titulo": "Sumar un chofer",
-     "texto": "/chofer, el DNI y el nombre. Cuando él manda /alta, tocás Aprobar.",
-     "ficha": {"tipo": "persona", "f": 0.4, "datos": [["ch", "JUAN PEREZ"], ["ej", "DNI 12345678"]]},
-     "charla": [{"de": "yo", "txt": "/chofer 12345678 JUAN PEREZ", "f": 0.15},
-                {"de": "bot", "txt": "✅ Chofer agregado: JUAN PEREZ (DNI 12345678). Ya puede darse de alta con /alta 12345678", "f": 0.35},
-                {"de": "bot", "txt": "Alta pedida: JUAN PEREZ (DNI 12345678) desde la cuenta de Telegram «juanp». ¿La apruebo?",
-                 "botones": ["✅ Aprobar", "❌ Rechazar"], "f": 0.72}],
-     "voz": "Para sumar un chofer: barra chofer, el DNI, y el nombre. Después él manda su alta, "
-            "a vos te llega el aviso, y tocás Aprobar."},
-    {"tipo": "paso", "numero": 2, "icono": "lista", "etiqueta": "Bateas", "titulo": "Batea nueva",
-     "texto": "/batea, el número interno y la patente. El bot te pregunta los ejes y vos tocás el botón.",
-     "ficha": {"tipo": "batea", "f": 0.5, "datos": [["ba", "BA23 · AC456EF"], ["ej", "3 ejes"]]},
-     "charla": [{"de": "yo", "txt": "/batea BA23 AC456EF", "f": 0.2},
-                {"de": "bot", "txt": "¿Cuántos ejes tiene la batea BA23? Tocá uno o escribí el número.",
-                 "botones": [["2 ejes", "3 ejes", "4 ejes"]], "toca": "3 ejes", "f": 0.4},
-                {"de": "bot", "txt": "✅ Batea BA23 (AC456EF) cargada, 3 ejes.\nPara que salga como propio en la guía, cargalo también en Mis Camiones del sistema (si no, sale como terceros). Todo: /flota", "f": 0.5}],
-     "voz": "Una batea nueva: barra batea, el número interno, y la patente. "
-            "El bot te pregunta cuántos ejes tiene: tocá el botón. Nunca lo adivina, porque de los ejes sale el peso de la guía. "
-            "Y para que la guía salga como propia, cargala también en Mis Camiones del sistema. Si no, sale como terceros."},
-    {"tipo": "paso", "numero": 3, "icono": "camion", "etiqueta": "Tractores", "titulo": "Tractor nuevo",
-     "texto": "/tractor, número, patente y ejes del tractor solo (2 o 3). Si querés, también su chofer. La batea no va acá.",
-     "ficha": {"tipo": "tractor", "f": 0.62, "datos": [["tr", "TR40"], ["ej", "3 ejes"], ["ch", "Juan Perez"]]},
-     "charla": [{"de": "yo", "txt": "/tractor TR40 AB123CD 3 Perez", "f": 0.22},
-                {"de": "bot", "txt": "✅ Tractor agregado: TR40 (AB123CD) · 3 ejes (+3 de la batea = 6) · Juan Perez\n"
-                                     "Para que salga como propio en la guía, cargalo también en Mis Camiones del sistema (si no, sale como terceros). Todo: /flota", "f": 0.55}],
-     "voz": "Un tractor nuevo: barra tractor, el número, la patente, y los ejes del tractor solo, dos o tres. "
-            "Y si querés, también su chofer. La batea no se carga acá: se dice en cada pedido."},
-    {"tipo": "paso", "numero": 4, "icono": "ok", "etiqueta": "Choferes", "titulo": "Cambiar el chofer de un tractor",
-     "texto": "/conjunto, el tractor y su chofer habitual. La batea ya no queda fija: el chofer la dice en cada pedido.",
-     "ficha": {"tipo": "tractor", "f": 0.62, "datos": [["tr", "TR18"], ["ej", "2 ejes"], ["ch", "Juan Perez"]]},
-     "charla": [{"de": "yo", "txt": "/conjunto TR18 Perez", "f": 0.25},
-                {"de": "bot", "txt": "✅ Chofer del tractor: TR18 (AA111AA) · 2 ejes (+3 de la batea = 5) · Juan Perez\n"
-                                     "Para que salga como propio en la guía, cargalo también en Mis Camiones del sistema (si no, sale como terceros). Todo: /flota", "f": 0.55}],
-     "voz": "Si un tractor cambia de chofer habitual: barra conjunto, el tractor, y el chofer. "
-            "Las bateas ya no quedan fijas con un tractor: el chofer dice la batea en cada pedido."},
-    {"tipo": "paso", "numero": 5, "icono": "lista", "etiqueta": "Bateas", "titulo": "Batea vendida",
-     "texto": "/baja y la batea (o su patente). Sale de la lista y de su conjunto.",
+     "texto": "/chofer, el DNI y el nombre: ya queda con el alta aprobada. Tocá «Mandarle el link» y elegí su chat.",
+     "ficha": {"tipo": "persona", "f": 0.3, "datos": [["ch", "PEPE HONGUITO"], ["ej", "DNI 14256389"]]},
+     "charla": [{"de": "yo", "txt": "/chofer 14256389 PEPE HONGUITO", "f": 0.1},
+                {"de": "bot", "txt": PEPE_CARGADO, "botones": BOTONES_PEPE,
+                 "toca": "📨 Mandarle el link a Pepe Honguito", "f": 0.3},
+                {"de": "bot", "txt": "Alta por link: Pepe Honguito entró con la cuenta de Telegram «pepeh».", "f": 0.84}],
+     "voz": "Para sumar un chofer: barra chofer, el DNI, y el nombre. Ya queda con el alta aprobada. "
+            "Tocá el botón Mandarle el link, y elegí su chat. Cuando él lo toca y aprieta Iniciar, queda adentro, "
+            "y a vos te llega el aviso."},
+    {"tipo": "paso", "numero": 2, "icono": "lista", "etiqueta": "Carga rápida", "titulo": "Muchos choferes de una vez",
+     "texto": "/Equipo/Choferes y abajo uno por renglón: DNI y nombre. Cada uno trae su botón para mandarle el link.",
+     "charla": [{"de": "yo", "txt": "/Equipo/Choferes\n14256389 PEPE HONGUITO\n20111222 RAUL TORRES", "f": 0.12},
+                {"de": "bot", "txt": "✅ 2 choferes cargados:\n• 14256389 PEPE HONGUITO\n• 20111222 RAUL TORRES\n\n"
+                                     "Todos con el alta aprobada: ya están en condiciones de pedir guías. Mandale a "
+                                     "cada uno su link con los botones de abajo (lo toca, aprieta «Iniciar» y queda "
+                                     "adentro), o que abran el bot y manden /alta y su DNI. Si algo quedó mal: "
+                                     "/deshacer borra la lista entera.",
+                 "botones": [["📨 Mandarle el link a Pepe Honguito"], ["📨 Mandarle el link a Raul Torres"],
+                             ["📢 Avisar en el grupo"]], "toca": "📢 Avisar en el grupo", "f": 0.36},
+                {"de": "bot", "txt": "📢 Avisé en 1 grupo(s).", "f": 0.86}],
+     "voz": "¿Son varios? Escribí barra equipo, barra choferes, y abajo un chofer por renglón: el DNI y el nombre. "
+            "Los carga a todos juntos, cada uno con su botón para mandarle el link. "
+            "Y con Avisar en el grupo, el bot los saluda en el grupo de choferes."},
+    {"tipo": "paso", "numero": 3, "icono": "camion", "etiqueta": "Carga rápida", "titulo": "Tractores y bateas",
+     "texto": "/Flota/Tractores o /Flota/Bateas y un renglón por cada uno: número, patente y ejes. De a uno: /tractor o /batea.",
+     "ficha": {"tipo": "tractor", "f": 0.45, "datos": [["tr", "TR32"], ["ej", "3 ejes"]]},
+     "charla": [{"de": "yo", "txt": "/Flota/Tractores\nTR32 AF878MF 3\nTR33 AG111GG 2", "f": 0.15},
+                {"de": "bot", "txt": "✅ 2 tractores cargados:\n"
+                                     "• TR32 (AF878MF) · 3 ejes (+3 de la batea = 6) · sin chofer\n"
+                                     "• TR33 (AG111GG) · 2 ejes (+3 de la batea = 5) · sin chofer\n\n"
+                                     "Si algo quedó mal: /deshacer borra la lista entera. Todo: /flota tractores",
+                 "f": 0.42}],
+     "voz": "Con los camiones, igual: barra flota, barra tractores, y un renglón por cada uno: el número, la patente, "
+            "y los ejes. Las bateas, con barra flota, barra bateas. Los ejes van siempre, porque de ahí sale el peso "
+            "de la guía. Y si cargaste algo mal, barra deshacer borra la lista entera."},
+    {"tipo": "paso", "numero": 4, "icono": "lista", "etiqueta": "Para controlar", "titulo": "Las listas",
+     "texto": "Solos, sin renglones, te dan la lista: los choferes con DNI y nombre, y si ya entraron al bot.",
+     "charla": [{"de": "yo", "txt": "/Equipo/Choferes", "f": 0.12},
+                {"de": "bot", "txt": "• 12345678 JUAN PEREZ · TR21\n"
+                                     "• 14256389 PEPE HONGUITO · sin tractor · alta lista, falta su /alta\n"
+                                     "• 30999888 LUIS DIAZ · VL11 · sin Telegram", "f": 0.3},
+                {"de": "yo", "txt": "/Flota/Tractores", "f": 0.56},
+                {"de": "bot", "txt": "• TR18 (AA111AA) · 2 ejes (+3 de la batea = 5) · Raul Torres\n"
+                                     "• TR21 (AB123CD) · 3 ejes (+3 de la batea = 6) · Juan Perez\n"
+                                     "• TR32 (AF878MF) · 3 ejes (+3 de la batea = 6) · sin chofer\n"
+                                     "• VL11 (AD333DD) · 2 ejes, sin batea · Luis Diaz", "f": 0.72}],
+     "voz": "Solos, sin nada abajo, te dan la lista. Barra equipo, barra choferes: cada chofer con su DNI, "
+            "su tractor, y si ya entró al bot. Y barra flota, barra tractores: cada tractor con sus ejes, "
+            "y quién lo manejó último."},
+    {"tipo": "paso", "numero": 5, "icono": "globo", "etiqueta": "Pedidos", "titulo": "Chofer nuevo en tu pedido",
+     "texto": "Pedí la guía con su nombre y DNI: el bot lo carga solo y hace la guía.",
+     "charla": [{"de": "yo", "txt": "guia a San Martin, Pepe Honguito 14256389 TR32 BA20", "f": 0.1},
+                {"de": "bot", "txt": PEPE_CARGADO, "botones": BOTONES_PEPE, "toca": False, "f": 0.5},
+                {"de": "bot", "guia": {"chofer": "PEPE HONGUITO", "tr": "TR32", "ba": "BA20"}, "f": 0.68}],
+     "voz": "¿Un chofer nuevo tiene que salir ya? Pedí la guía con su nombre y su DNI: guía a San Martín, "
+            "Pepe Honguito, el DNI, te erre treinta y dos, be a veinte. El bot lo carga solo, y hace la guía."},
+    {"tipo": "paso", "numero": 6, "icono": "ok", "etiqueta": "Conjuntos", "titulo": "El camión sale del último viaje",
+     "texto": "Si el chofer no dice tractor ni batea, el bot le propone los de su último viaje. /conjunto, solo si nunca viajó.",
+     "ficha": {"tipo": "tractor", "f": 0.7, "datos": [["tr", "TR18"], ["ej", "2 ejes"], ["ch", "Raul Torres"]]},
+     "charla": [{"de": "yo", "txt": "/conjunto TR18 Torres", "f": 0.58},
+                {"de": "bot", "txt": "✅ Chofer del tractor: TR18 (AA111AA) · 2 ejes (+3 de la batea = 5) · Raul Torres"
+                                     + MIS_CAMIONES, "f": 0.7}],
+     "voz": "Los conjuntos ya no son fijos. Si un chofer pide sin decir el tractor ni la batea, el bot le propone "
+            "los de su último viaje, y él confirma, o toca Otro conjunto. "
+            "Barra conjunto queda para un chofer que todavía no hizo ningún viaje."},
+    {"tipo": "paso", "numero": 7, "icono": "lista", "etiqueta": "Bateas", "titulo": "Batea vendida",
+     "texto": "/baja y la batea (o su patente). Sale de la lista.",
      "ficha": {"tipo": "baja", "f": 0.55, "datos": [["no", "BA09 · AE555EE"]]},
      "charla": [{"de": "yo", "txt": "/baja BA09", "f": 0.25},
                 {"de": "bot", "txt": "✅ Batea BA09 dada de baja (y sacada de su conjunto). Todo: /flota", "f": 0.5}],
-     "voz": "Si vendiste una batea: barra baja, y el número o la patente. Sale de la lista y de su conjunto."},
-    {"tipo": "paso", "numero": 6, "icono": "lista", "etiqueta": "Para controlar", "titulo": "Ver toda la flota",
-     "texto": "/flota sola te da los números. /flota tractores, bateas, choferes o todo, cada parte.",
-     "charla": [{"de": "yo", "txt": "/flota", "f": 0.15},
-                {"de": "bot", "txt": "Tractores: 4 · Bateas: 3 · Choferes: 7\n"
-                                     "Para verlos: /flota tractores · /flota bateas · /flota choferes · /flota todo", "f": 0.32},
-                {"de": "yo", "txt": "/flota tractores", "f": 0.52},
-                {"de": "bot", "txt": "• TR18 (AA111AA) · 2 ejes (+3 de la batea = 5) · Juan Perez\n"
-                                     "• TR21 (AB123CD) · 3 ejes (+3 de la batea = 6) · Pedro Gómez\n"
-                                     "• TR40 (AE444EE) · 3 ejes (+3 de la batea = 6) · Juan Perez\n"
-                                     "• VL11 (AD333DD) · 2 ejes, sin batea · Luis Díaz", "f": 0.7}],
-     "voz": "Con barra flota ves todo junto: cada tractor, con sus ejes y su chofer. "
-            "Y abajo las bateas, que van con cualquier tractor."},
-    {"tipo": "paso", "numero": 7, "icono": "guia", "etiqueta": "Nuevo", "titulo": "Los PDF que te faltan",
+     "voz": "Si vendiste una batea: barra baja, y el número o la patente. Sale de la lista."},
+    {"tipo": "paso", "numero": 8, "icono": "lista", "etiqueta": "Lugares", "titulo": "Destinos y canteras",
+     "texto": "/direcciones Nombre; dirección, departamento. /cantera, el CUIT y la razón social.",
+     "charla": [{"de": "yo", "txt": "/direcciones Obra Maipú; Ruta 60 Km 5, Maipú", "f": 0.1},
+                {"de": "bot", "txt": "✅ Dirección cargada: Obra Maipú — Ruta 60 Km 5, Maipú, Mendoza (depto. Maipú).\n"
+                                     "https://www.google.com/maps/search/?api=1&query=Ruta%2060%20Km%205%2C%20Maip%C3%BA%2C%20Mendoza\n"
+                                     "Los choferes la nombran: obra maipu, maipu. Ojo: hasta que haya una guía a ese "
+                                     "lugar, la primera te la consulto para hacerla a mano (el bot copia los datos de "
+                                     "la última guía).", "f": 0.3},
+                {"de": "yo", "txt": "/cantera 30-71234567-1 FRETTES HNOS S.A.", "f": 0.6},
+                {"de": "bot", "txt": "✅ Cantera cargada: FRETTES HNOS S.A. (CUIT 30-71234567-1). Los choferes la "
+                                     "nombran: frettes. Cuando la cantera mande /alta 30-71234567-1 FRETTES HNOS S.A., "
+                                     "entra sin que la apruebes.", "f": 0.78}],
+     "voz": "Un destino nuevo: barra direcciones, el nombre, punto y coma, y la dirección con el departamento. "
+            "El bot arma el link al mapa. Y una cantera: barra cantera, el CUIT, y la razón social. "
+            "Cuando la cantera se da de alta, entra sin que la apruebes."},
+    {"tipo": "paso", "numero": 9, "icono": "persona", "etiqueta": "Ayudantes", "titulo": "Que alguien te ayude",
+     "texto": "/permiso, el chofer y qué puede hacer (o todo). /permisos te dice quién ayuda y con qué.",
+     "charla": [{"de": "yo", "txt": "/permiso Torres chofer tractor alta", "f": 0.12},
+                {"de": "bot", "txt": "✅ Raul Torres puede usar: alta, chofer, tractor.\n"
+                                     "La lista: /permisos · Sacárselos: /permiso Torres nada", "f": 0.3},
+                {"de": "yo", "txt": "/permisos", "f": 0.6},
+                {"de": "bot", "txt": "Ayudantes:\n• Raul Torres (ID 5012345678): alta, chofer, tractor", "f": 0.72}],
+     "voz": "Si alguien te ayuda con la carga: barra permiso, su nombre, y lo que puede hacer: chofer, tractor, "
+            "alta, o todo. Tiene que estar dado de alta en el bot. Con barra permisos ves quién ayuda y con qué. "
+            "Y cuando un ayudante carga algo, a vos te llega el aviso."},
+    {"tipo": "paso", "numero": 10, "icono": "celu", "etiqueta": "Invitaciones", "titulo": "El QR para imprimir",
+     "texto": "/qr te da el QR del bot: no vence. /invitar y el nombre, un link nuevo. A las 19 te recuerda quién no entró.",
+     "charla": [{"de": "yo", "txt": "/qr", "f": 0.1},
+                {"de": "bot", "foto": True, "f": 0.24,
+                 "txt": f"Escaneá para pedir guías a {EMPRESA} por Telegram. Se abre el bot: tocá «Iniciar» y "
+                        "mandá /alta y tu DNI. No vence.", "link": LINK_QR}],
+     "voz": "Para el que no tiene el link: barra qr te da el QR del bot. Imprimilo y pegalo donde lo vean: no vence. "
+            "Si alguien perdió su link, barra invitar y su nombre le hace uno nuevo. "
+            "Y en el resumen de las siete de la tarde, el bot te recuerda quién todavía no entró."},
+    {"tipo": "paso", "numero": 11, "icono": "guia", "etiqueta": "PDF", "titulo": "Los PDF que te faltan",
      "texto": "/pdf solo: te manda los PDF de las guías de hoy que no te llegaron. Sin copiar números.",
      "charla": [{"de": "yo", "txt": "/pdf", "f": 0.3},
                 {"de": "bot", "txt": "Te mando 2 PDF de hoy que te faltaban.", "f": 0.45},
                 {"de": "bot", "pdf": "guia-6aec72b6.pdf", "f": 0.6},
                 {"de": "bot", "pdf": "guia-6aec75fa.pdf", "f": 0.7}],
-     "voz": "Y algo nuevo: mandá barra pdf, solo, y el bot te manda los PDF de las guías de hoy que no te llegaron. "
+     "voz": "Mandá barra pdf, solo, y el bot te manda los PDF de las guías de hoy que no te llegaron. "
             "Sin copiar números."},
-    {"tipo": "paso", "numero": 8, "icono": "idea", "etiqueta": "Nuevo", "titulo": "Pedidos de mejora",
+    {"tipo": "paso", "numero": 12, "icono": "idea", "etiqueta": "Mejoras", "titulo": "Pedidos de mejora",
      "texto": "Cuando alguien manda /mejora, te llega acá y queda anotado en GitHub.",
      "charla": [{"de": "bot", "txt": "💡 Pedido de mejora de JUAN PEREZ:\n«que me avise cuando sale la guía»\nAnotado en GitHub: …/issues/12", "f": 0.35}],
      "voz": "Cuando un chofer o una cantera pide un cambio con barra mejora, te llega acá, y queda anotado para hacerlo después."},
@@ -182,6 +285,7 @@ MARCELO = [
      "voz": "Acordate: estos comandos van siempre por privado al bot, porque en el grupo no los lee. "
             "Y si te olvidás de alguno, tocá Menú."},
 ]
+
 
 VIDEOS = {"choferes": CHOFERES, "marcelo": MARCELO}
 
@@ -214,6 +318,9 @@ def escenas_y_voces(guion, tmp):
         if "buscar" in e:
             b = e["buscar"]
             e["buscar"] = {"texto": b["texto"], "desde": en(b["desde"]), "toca": en(b["toca"]), "hasta": en(b["hasta"])}
+        for clave in ("otro", "iniciar"):  # chat con Marcelo antes del bot, y el botón INICIAR
+            if clave in e:
+                e[clave] = dict(e[clave], hasta=en(e[clave]["hasta"]))
         if "ficha" in e:
             e["ficha"] = {"tipo": e["ficha"]["tipo"], "datos": e["ficha"]["datos"], "t": en(e["ficha"]["f"])}
         if "bloques" in e:
@@ -223,6 +330,18 @@ def escenas_y_voces(guion, tmp):
         audios.append((mp3, inicio + PRE))
         inicio += e["dur"]
     return escenas, audios
+
+
+def qr_svg(texto):
+    """Un QR de verdad (se puede escanear del video), en SVG con un cuadradito por módulo."""
+    import qrcode
+    qr = qrcode.QRCode(border=2, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    qr.add_data(texto)
+    qr.make(fit=True)
+    m = qr.get_matrix()
+    puntos = "".join(f"M{x} {y}h1v1h-1z" for y, fila in enumerate(m) for x, negro in enumerate(fila) if negro)
+    return (f'<svg viewBox="0 0 {len(m)} {len(m)}" shape-rendering="crispEdges">'
+            f'<rect width="{len(m)}" height="{len(m)}" fill="#fff"/><path d="{puntos}" fill="#1b1b1b"/></svg>')
 
 
 def capturar(nombre, escenas, cuadros):
@@ -236,6 +355,7 @@ def capturar(nombre, escenas, cuadros):
         page.goto((AQUI / "escenario.html").as_uri())
         page.evaluate("document.fonts.ready")
         page.wait_for_timeout(800)
+        page.evaluate(f"QR_SVG = {json.dumps(qr_svg(LINK_QR))}")
         total = page.evaluate(f"cargar({json.dumps(escenas, ensure_ascii=False)})")
         for n in range(int(total * FPS)):
             page.evaluate(f"pintar({n / FPS})")
