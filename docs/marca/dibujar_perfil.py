@@ -1,4 +1,6 @@
-"""Avatar del bot y foto del grupo (PNG 1024x1024), colores de marca Hormiserv."""
+"""Avatar del bot y foto del grupo (PNG 1024x1024), colores del flyer.
+
+El texto de abajo es TEXTO; el código no nombra clientes."""
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
@@ -7,6 +9,7 @@ PIEDRAS = [(154, 138, 123), (179, 163, 147), (141, 125, 110), (168, 151, 134)]
 SS = 2                      # se dibuja al doble y se reduce (bordes suaves)
 L = 1024 * SS
 FUENTE = "C:/Windows/Fonts/seguibl.ttf"
+TEXTO = "MINERAS"
 
 
 def camion(d, ox, oy, esc, cuerpo, tinta, vidrio, rueda, llanta):
@@ -41,7 +44,7 @@ def avatar(ruta):
     # sobre fondo ciruela, cabina y chasis en crema para que se vean
     camion(d, (L - 310 * esc) / 2, L * 0.22, esc, AMARILLO, (255, 253, 242), (110, 74, 120), (25, 12, 30), AMARILLO)
     texto_centrado(d, L * 0.585, "GUÍAS", int(L * 0.15), AMARILLO)
-    texto_centrado(d, L * 0.755, "HORMISERV", int(L * 0.055), CIELO)
+    texto_centrado(d, L * 0.755, TEXTO, int(L * 0.055), CIELO)
     im.resize((1024, 1024), Image.LANCZOS).save(ruta)
 
 
@@ -63,7 +66,7 @@ def grupo(ruta):
     esc = L * 0.60 / 310
     camion(d, L * 0.12, L * 0.33, esc, (255, 253, 242), CIRUELA, CIELO, (43, 24, 48), AMARILLO)
     texto_centrado(d, L * 0.64, "GUÍAS", int(L * 0.13), CIRUELA)
-    texto_centrado(d, L * 0.785, "HORMISERV", int(L * 0.06), CIRUELA)
+    texto_centrado(d, L * 0.785, TEXTO, int(L * 0.06), CIRUELA)
     im.resize((1024, 1024), Image.LANCZOS).save(ruta)
 
 

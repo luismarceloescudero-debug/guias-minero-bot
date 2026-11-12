@@ -1,4 +1,8 @@
 {
+ "empresa": {
+  "nombre": "HORMISERV SRL",
+  "cuit": "30-68164173-0"
+ },
  "pesos_por_ejes": {
   "5": {
    "tara": 17,
