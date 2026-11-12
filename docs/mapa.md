@@ -19,3 +19,4 @@
 | `docs/tutorial/hacer_videos.py` | Arma los videos tutoriales de choferes y de Marcelo (voz argentina, ffmpeg) |
 | `docs/tutorial/escenario.html` | Dibujo de los videos: el mismo del flyer, filmado con Playwright |
 | `cloudflare/` | Despertador: Worker que cada minuto arranca el bot si hay mensajes en Telegram (y sus tests) |
+| `docs/plan-escalado.md` | Plan (no construido) para ofrecer el bot a otras canteras: auditoría, mercado, arquitectura multi-empresa, arreglos 24/7 |
