@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Escenario del video tutorial</title>
-<!-- Mismo dibujo que el flyer "Guía Fácil Hormiserv" (https://claude.ai/artifact/VckrBU6XaXQkx7vcgvxCPv):
+<!-- Mismo dibujo que el flyer "Guía Fácil" (https://claude.ai/artifact/VckrBU6XaXQkx7vcgvxCPv):
      colores, letras, camión y celular con Telegram. hacer_videos.py lo abre en 540x960 (x2 = 1080x1920),
      le pasa el guion con cargar(guion) y saca un cuadro por cada pintar(t). -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Andika:wght@400;700&family=Roboto:wght@400;500&display=swap">
@@ -333,7 +333,12 @@ function cargar(g) {
   return t;
 }
 
-var PILDORA_BOT = '<img src="../marca/avatar-bot.png" alt=""><span class="nombre">Guías Hormiserv<small id="sub">bot</small></span>';
+var NOMBRE_BOT = "Guías";  // lo pone hacer_videos.py con ponerNombreBot(): sale de datos/flota.json
+var PILDORA_BOT = '';
+function ponerNombreBot(n) {
+  NOMBRE_BOT = n;
+  PILDORA_BOT = '<img src="../marca/avatar-bot.png" alt=""><span class="nombre">' + esc(n) + '<small id="sub">bot</small></span>';
+}
 function pildoraPersona(o) {
   return '<span class="inicial">' + esc(o.inicial) + '</span><span class="nombre">' + esc(o.nombre) + '<small id="sub">' + esc(o.sub || "en línea") + '</small></span>';
 }
@@ -482,7 +487,7 @@ function pintar(t) {
         bus.dataset.clave = clave;
         bus.innerHTML = '<div class="busca">' + lupa + '<span>' + (escrito ? esc(escrito) : '<span class="vacio">Buscar chats</span>') + '<span class="cursor"></span></span></div>' +
           '<div class="rec"><span>' + (escrito ? 'Chats' : 'Recientes') + '</span></div>' +
-          (n >= 4 ? '<div class="fila' + (tl >= b.toca ? ' toca' : '') + '"><img src="../marca/avatar-bot.png" alt=""><span><b>Guías Hormiserv</b><small>bot</small></span></div>' : '');
+          (n >= 4 ? '<div class="fila' + (tl >= b.toca ? ' toca' : '') + '"><img src="../marca/avatar-bot.png" alt=""><span><b>' + esc(NOMBRE_BOT) + '</b><small>bot</small></span></div>' : '');
       }
     }
   }

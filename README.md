@@ -1,6 +1,7 @@
 # guias-minero-bot
 
-Bot de Telegram que emite las guías de transporte de minerales de Hormiserv en
+Bot de Telegram de Luis Marcelo Escudero (dueño) que emite las guías de transporte de minerales de sus
+clientes (hoy, HORMISERV SRL) en
 [transporteminero.mendoza.gov.ar](https://transporteminero.mendoza.gov.ar/concesionario).
 Los choferes piden la guía (en privado o en el grupo), el bot confirma el tractor y la batea, la emite copiando
 la última guía del tractor (con todos los datos del viaje corregidos) y responde con el link.
@@ -349,7 +350,11 @@ Revisión del 06/11/2026. Lo que está puesto:
 
 ## Datos
 
-`datos/flota.json` (tractores, bateas, choferes con DNI, lugares, canteras) **no se sube a git**.
+`datos/flota.json` (empresa, tractores, bateas, choferes con DNI, lugares, canteras) **no se sube a git**.
+
+**El código no nombra a ningún cliente.** La empresa para la que se emiten las guías va como dato en
+`flota["empresa"]` (`{"nombre": "...", "cuit": "..."}`): de ahí salen la bienvenida, `/start`, los avisos de
+alta y el pedido a canteras. Sin ese dato, el bot dice "la empresa" y no manda CUIT. Un test lo controla.
 En el repo está `datos/flota.ejemplo.json` con DNIs inventados, que usan los tests.
 
 ## Tests

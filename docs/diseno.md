@@ -1,4 +1,4 @@
-# Diseño: bot de guías de transporte minero (Hormiserv)
+# Diseño: bot de guías de transporte minero
 
 Fecha: 29/10/2026. Reemplaza el flujo semiautomático WhatsApp Web + Claude en Chrome
 (skill `guias-transporte-minero`) por un bot de Telegram que emite las guías solo.

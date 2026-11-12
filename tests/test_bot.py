@@ -1696,3 +1696,36 @@ class TestInvitaciones(unittest.TestCase):
         self.bot.procesar(msg(ADMIN, "/chofer 14256389 Pepe Honguito"))
         self.estado.d["altas_listas"]["14256389"] = (datetime.now(G.ART) - timedelta(days=3)).isoformat()
         self.assertEqual(self.bot._sin_alta()[1], "• Pepe Honguito → /invitar 14256389")
+
+
+class TestEmpresaEsDato(unittest.TestCase):
+    """El nombre de la empresa sale de flota["empresa"]: el código no nombra a ningún cliente."""
+
+    def bot_con(self, empresa):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        flota = dict(FLOTA)
+        if empresa is None:
+            flota.pop("empresa", None)
+        else:
+            flota["empresa"] = empresa
+        tg = FakeTG()
+        bot = Bot(tg, FakeSistema(), flota, Estado(Path(self.tmp.name) / "estado.json"), ADMIN, emitir=True)
+        return bot, tg
+
+    def test_otra_empresa(self):
+        bot, tg = self.bot_con({"nombre": "RIPIERA EJEMPLO SA", "cuit": "30-71234567-1"})
+        bot.procesar(msg(3000, "/start"))
+        self.assertIn("RIPIERA EJEMPLO SA", tg.a(3000)[-1]["texto"])
+        self.assertEqual(bot._cuit_empresa(), " (CUIT 30-71234567-1)")
+
+    def test_sin_empresa_no_inventa_nombre(self):
+        bot, tg = self.bot_con(None)
+        bot.procesar(msg(3000, "/start"))
+        self.assertIn("la empresa", tg.a(3000)[-1]["texto"])
+        self.assertEqual(bot._cuit_empresa(), "")
+
+    def test_el_codigo_no_nombra_clientes(self):
+        codigo = (Path(__file__).resolve().parent.parent / "bot").glob("*.py")
+        for f in codigo:
+            self.assertNotIn("hormiserv", f.read_text(encoding="utf-8").lower(), f.name)

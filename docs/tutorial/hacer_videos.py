@@ -1,4 +1,4 @@
-"""Arma los dos videos tutoriales del bot, con el mismo dibujo que el flyer "Guía Fácil Hormiserv".
+"""Arma los dos videos tutoriales del bot, con el mismo dibujo que el flyer "Guía Fácil".
 
 - choferes: entrar con el link de Marcelo o el QR, la fórmula, pedir la guía (y confirmar el camión del último
   viaje), otro destino y /mejora. Sin comandos de admin.
@@ -30,12 +30,25 @@ POS = 1.1    # pausa al final de cada escena
 
 # Textos del bot copiados de bot/flujo.py (_bienvenida, /start, _pedir_confirmacion, _confirmacion,
 # _alta_por_chofer, _carga_masiva, _permiso, _qr...). Si cambian allá, cambiarlos acá.
-EMPRESA = "HORMISERV SRL"
+def _empresa():
+    """Nombre de la empresa de los choferes: sale de datos/flota.json (el código no nombra clientes)."""
+    datos = Path(__file__).resolve().parents[2] / "datos"
+    for f in ("flota.json", "flota.ejemplo.json"):
+        if (datos / f).exists():
+            nombre = (json.loads((datos / f).read_text(encoding="utf-8")).get("empresa") or {}).get("nombre")
+            if nombre:
+                return nombre
+    return "TU EMPRESA"
+
+
+EMPRESA = _empresa()
+EMPRESA_CORTA = EMPRESA.split()[0].title()  # "ARIDOS EJEMPLO SA" -> "Aridos"
+NOMBRE_BOT = f"Guías {EMPRESA_CORTA}"
 LINK_QR = "https://t.me/mescudero_bot?start=alta"  # el mismo link que da /qr (no vence, sin datos de nadie)
-BIENVENIDA_JUAN = ("✅ Hola Juan, ya podés pedirnos guías a HORMISERV SRL.\n"
+BIENVENIDA_JUAN = (f"✅ Hola Juan, ya podés pedirnos guías a {EMPRESA}.\n"
                    "Pedila escribiendo acá, ej: guía a San Martín TR21 BA15\n"
                    "Las direcciones de las plantas, con link para abrirlas en el mapa: /direcciones")
-START = ("Hola! Soy el bot de guías de Hormiserv.\nPara darte de alta:\n"
+START = (f"Hola! Soy el bot de guías de {EMPRESA}.\nPara darte de alta:\n"
          "• Chofer: /alta y tu DNI o CUIL, ej: /alta 12345678\n"
          "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.\n"
          "Después, los choferes piden la guía así: guía a San Martín TR21 BA15")
@@ -51,16 +64,16 @@ def confirmar(destino, mapa, probable=False):
 
 
 CHOFERES = [
-    {"tipo": "portada", "fondo": "amarillo", "chip": "Hormiserv · para choferes",
+    {"tipo": "portada", "fondo": "amarillo", "chip": f"{EMPRESA_CORTA} · para choferes",
      "titulo": "¡Pedí tu guía en 5 pasos!",
      "texto": "Con el celular, por Telegram. El bot hace la guía y te manda el link y el PDF. Así de fácil.",
      "chip2": "Bot: @mescudero_bot",
-     "voz": "¡Hola! Te muestro cómo pedir tu guía de Hormiserv por Telegram. Son cinco pasos, y es muy fácil."},
+     "voz": f"¡Hola! Te muestro cómo pedir tu guía de {EMPRESA_CORTA} por Telegram. Son cinco pasos, y es muy fácil."},
     {"tipo": "paso", "numero": 1, "icono": "celu", "etiqueta": "Paso 1 de 5", "titulo": "Tocá tu link",
      "texto": "Marcelo te manda un link por Telegram (o te muestra tu QR). Tocalo y apretá INICIAR. Listo: ya estás adentro.",
      "otro": {"nombre": "Marcelo", "inicial": "M", "hasta": 0.4}, "iniciar": {"hasta": 0.56},
      "charla": [{"en": "otro", "de": "bot", "f": 0.06,
-                 "txt": "Hola Juan! Ya podés pedirnos guías a HORMISERV SRL por Telegram. Tocá este link y apretá «Iniciar»:",
+                 "txt": f"Hola Juan! Ya podés pedirnos guías a {EMPRESA} por Telegram. Tocá este link y apretá «Iniciar»:",
                  "link": "https://t.me/mescudero_bot?start=k7Qx2pLm9aZr", "toca_link": True},
                 {"de": "yo", "txt": "/start", "f": 0.58},
                 {"de": "bot", "txt": BIENVENIDA_JUAN, "f": 0.72}],
@@ -161,7 +174,7 @@ MIS_CAMIONES = ("\nPara que salga como propio en la guía, cargalo también en M
 # clases: tr (tractor), ba (batea), ej (ejes), ch (chofer), no (dado de baja), qr.
 # Sin parejas fijas (PR #33) y con conjuntos probables (PR #52): el camión sale del último viaje del chofer.
 MARCELO = [
-    {"tipo": "portada", "fondo": "amarillo", "chip": "Hormiserv · para Marcelo", "titulo": "Tu panel de control",
+    {"tipo": "portada", "fondo": "amarillo", "chip": f"{EMPRESA_CORTA} · para Marcelo", "titulo": "Tu panel de control",
      "texto": "Sumá choferes, camiones, direcciones y ayudantes escribiéndole al bot. Por privado, en tu chat con él.",
      "chip2": "Solo vos ves estos comandos",
      "voz": "Marcelo, este video es para vos. Te muestro cómo cargar choferes, camiones, direcciones y ayudantes, "
@@ -370,6 +383,7 @@ def capturar(nombre, escenas, cuadros):
         page.evaluate("document.fonts.ready")
         page.wait_for_timeout(800)
         page.evaluate(f"QR_SVG = {json.dumps(qr_svg(LINK_QR))}")
+        page.evaluate(f"ponerNombreBot({json.dumps(NOMBRE_BOT, ensure_ascii=False)})")
         total = page.evaluate(f"cargar({json.dumps(escenas, ensure_ascii=False)})")
         for n in range(int(total * FPS)):
             page.evaluate(f"pintar({n / FPS})")

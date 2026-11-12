@@ -1,12 +1,12 @@
-# Plan de escalado: de bot de Hormiserv a app para las canteras de Mendoza
+# Plan de escalado: de un cliente a app para las canteras de Mendoza
 
 Escrito el 12/11/2026. Es un plan, no algo hecho: nada de esto está construido todavía.
 
 ## Quién es quién
 
 - **Marcelo es el dueño** del bot, del código y de la marca.
-- **Hormiserv SRL es su cliente principal** (el cliente 1), no el dueño. Conviene dejarlo por escrito
-  con Hormiserv antes de vender a otros: de quién es el software y qué uso tiene Hormiserv.
+- **Hormiserv SRL es su cliente principal** (el cliente 1), no el dueño. En el código no figura: su
+  nombre y su CUIT son datos de la flota, como serán los de cualquier otra empresa (12/11/2026).
 
 ## La idea en una frase
 
@@ -49,7 +49,7 @@ Revisar la casa antes de invitar gente. Cada punto termina en una lista de arreg
 - Datos personales (Ley 25.326): el bot guarda DNI, nombres e IDs de Telegram de choferes de otras
   empresas. Hace falta política de privacidad, consentimiento del chofer y evaluar la inscripción de
   la base de datos ante la AAIP.
-- Forma de facturar: monotributo, SRL nueva o dentro de Hormiserv. Define precios con o sin IVA.
+- Forma de facturar: monotributo o una sociedad de Marcelo. Define precios con o sin IVA.
 - Modelo de contrato: mandato para emitir guías, límites de responsabilidad, qué pasa si el sistema
   provincial se cae.
 
@@ -63,7 +63,7 @@ Lo que hoy está atado a Hormiserv y habría que soltar:
 | `FLOTA_JSON` en un secreto de GitHub | Cada cambio de flota de un cliente pediría tocar secretos |
 | Estado en `estado.json` subido con `push -f` a la rama `estado` | Con varios clientes a la vez se pisan; no es una base de datos |
 | Corre en GitHub Actions, despertado por Cloudflare | Repo privado = minutos de Actions contados; cada arranque tarda ~20 s |
-| Textos con "HORMISERV SRL", lugares y alias propios | Hay que pasarlos a la configuración de cada empresa |
+| Lugares y alias propios de un cliente | Hay que pasarlos a la configuración de cada empresa (el nombre y el CUIT ya son datos desde el 12/11) |
 
 Además: correr `graphify` para el mapa completo, revisar cobertura de tests (hoy 128 + 5 del Worker),
 y medir cuántas guías por día emite Hormiserv y cuántas fallan (es la vara para el resto).
@@ -279,9 +279,33 @@ hoy.
   el registro. **La unidad de multa es el canon minero de exploración de primera categoría** vigente
   al momento de la multa.
 - **Art. 205**: reincidencia dentro de 2 años = la multa puede subir hasta 50 %.
-- **Falta averiguar**: cuántas unidades corresponden a cada infracción (está en la reglamentación o
-  en resoluciones de la Dirección de Minería) y el valor del canon de este año (ley impositiva).
-  Sin esos dos datos no se puede dar un monto en pesos.
+- **Valor de la unidad (comprobado el 12/11/2026)**: la Resolución 101/2025 de la Secretaría de Minería
+  **de la Nación** (03/12/2025, rige para 2026) fija el canon de "concesiones provisorias de exploración
+  o cateo de 1.ª y 2.ª categoría" (art. 215 inc. 3 del Código de Minería) en **$ 90.381,06** por unidad
+  de medida. Es la mejor candidata a "unidad de multa" del art. 204, pero **hay que confirmarlo con la
+  Dirección de Minería**. Otros valores de la misma resolución: primera categoría $ 17.740,09 por
+  pertenencia; segunda categoría $ 8.963,42.
+- **Sigue faltando**: cuántas unidades vale cada infracción (mínimo y máximo). No está en la Ley 9529
+  publicada en SAIJ; puede estar en una reglamentación de la Dirección. Sin eso no hay monto en pesos.
+- **El costo de la guía** (art. 193, "previo pago del valor") en Mendoza: no encontrado todavía.
+
+### Anexo de DeepSeek (revisado el 12/11/2026): no usar como fuente
+
+Marcelo pasó un "Anexo al Código de Procedimiento Minero" armado con DeepSeek. Comprobado contra las
+fuentes oficiales:
+
+| Qué dice el anexo | Qué es en realidad |
+|---|---|
+| Tiene forma de ley (arts. 240 a 248, "Título XVIII", firmas de legisladores, "registrada bajo el N° 9529 – Anexo I") | **No existe.** La Ley 9529 termina en el art. 239 y no tiene ese anexo. Las firmas son de personas reales: no mostrarlo nunca como documento oficial |
+| Unidad de multa $ 90.381,06, "Resolución 101/2025 de la Secretaría de Minería de Mendoza" | El número es correcto, pero la resolución es **nacional**, no de Mendoza |
+| Canon primera categoría $ 17.740,09 | Correcto (misma resolución nacional) |
+| Reincidencia hasta 50 % dentro de 2 años | Correcto (art. 205). El "HCD" que cita es la Cámara de Diputados, no un Concejo Deliberante |
+| Multa de hasta 10 veces el canon por no depositar lo de inspecciones | Correcto (art. 25 inc. b) |
+| Valores de las guías ($ 2.852 arena silícea, $ 315 arena, $ 175 ripio, etc.), "actualizados por gasoil" | **Son de Entre Ríos**, no de Mendoza (Dirección de Desarrollo Minero de Entre Ríos, Boletín Oficial N° 28.250, nota de APFDigital del 06/01/2026) |
+| Registro de Infractores (art. 213) | No comprobado |
+
+Lección para la base legal: los modelos inventan formato oficial y mezclan provincias. Por eso cada
+dato entra con su fuente oficial enlazada y lo revisa una persona (ver "Cómo funciona por dentro").
 
 ### Qué entra en la base
 
@@ -358,7 +382,6 @@ ajena.
 - **Si a Marcelo le pasa algo**: el sistema tiene que poder seguir. Documentación al día, una segunda
   persona que sepa operarlo y las claves de acceso guardadas en un lugar seguro que esa persona
   conozca.
-- **Propiedad del código por escrito** con Hormiserv (ver "Quién es quién").
 - **Marca y dominio**: registrar el nombre en el INPI y comprar el dominio antes de anunciarlo.
 - **Seguro**: responsabilidad civil profesional y, si se consigue, ciberseguro.
 - **Facturación electrónica** (ARCA) y precios en pesos con ajuste por inflación en el contrato.
@@ -481,7 +504,6 @@ Soporte: `/mejora` sigue sirviendo para pedidos de cambio, ahora con la empresa 
 
 1. ~~Hablar con la Dirección de Minería antes de vender~~: **decidido, sí** (12/11/2026). Falta la fecha.
 1. Qué abogado revisa la base legal y firma los contratos.
-1. Dejar por escrito con Hormiserv de quién es el software.
 2. Con qué figura se factura.
 3. Precio y si el piloto es gratis.
 4. Quiénes hacen la guardia de alarmas graves.
