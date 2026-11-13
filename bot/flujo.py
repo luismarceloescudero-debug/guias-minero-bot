@@ -16,6 +16,7 @@ from .sistema import ErrorSistema
 EN_CHARLA = ("confirmar", "esperando_conjunto", "esperando_destino", "esperando_chofer", "esperando_depto")  # esperando al que pidió
 ESPERANDO = EN_CHARLA + ("consultar_admin",)
 ESPERA_BOTON = "⏳ En proceso… aguardá"  # el botón que pone el Worker al tocar otro (igual en worker.js)
+GUIAS_DIA_ESTADISTICA = 15  # más guías que esto en un día se marca en el resumen como estadística
 AYUDA_ALTA = ("Para darte de alta:\n"
               "• Chofer: /alta y tu DNI o CUIL, ej: /alta 12345678\n"
               "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.")
@@ -374,6 +375,8 @@ class Bot:
         trabadas = [x for e in ("a_mano", "revisar", "rechazada", "prueba") for x in por_estado.get(e, [])]
         pendientes = [x for e in ESPERANDO + ("cantera", "cantera_respondio", "reintentar") for x in por_estado.get(e, [])]
         lineas = [titulo, f"Guías emitidas: {len(emitidas)}"]
+        if len(emitidas) > GUIAS_DIA_ESTADISTICA:
+            lineas.append(f"📊 Estadística: superó las {GUIAS_DIA_ESTADISTICA} guías en el día")
         lineas += [f"• {x['nombre'].title()}: {self._lugar(x['destino'])} ({x['creado'][11:16]})" for x in emitidas]
         if trabadas:
             lineas.append(f"Quedaron sin salir: {len(trabadas)}")
