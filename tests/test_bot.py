@@ -1182,6 +1182,17 @@ class TestDeshacer(unittest.TestCase):
 class TestResumenYDespertador(unittest.TestCase):
     setUp, tearDown, pedir, alta = TestFlujo.setUp, TestFlujo.tearDown, TestFlujo.pedir, TestFlujo.alta
 
+    def test_resumen_marca_estadistica_si_pasa_de_15(self):
+        self.alta()
+        self.pedir(CHOFER, "guia a tunuyan TR21 BA15")
+        for p in self.bot.estado.d["pedidos"].values():
+            p["estado"] = "emitida"
+        modelo = next(iter(self.bot.estado.d["pedidos"].values()))
+        for i in range(15):
+            self.bot.estado.d["pedidos"][f"x{i}"] = dict(modelo)
+        self.assertTrue(self.bot.resumen_diario(desde_hora=0))
+        self.assertIn("Estadística", self.tg.a(ADMIN)[-1]["texto"])
+
     def test_resumen_una_sola_vez_por_dia_y_con_lo_que_paso(self):
         self.alta()
         self.pedir(CHOFER, "guia a tunuyan TR21 BA15")
