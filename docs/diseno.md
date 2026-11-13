@@ -64,7 +64,7 @@ copia): camión, ejes, conductor, origen, destino, tara, neto, bruto, fecha y ho
      y se emitió a nombre de Aloise sin preguntar.
    - Después de emitir, **siempre** se le manda al que pidió el resumen completo con el link.
 3. Antes de guardar se valida: ejes ↔ tara/neto/bruto, batea dada de baja, patentes, DNI,
-   fecha y hora de hoy, tope diario y que no haya una guía del mismo tractor en los últimos 30 min.
+   fecha y hora de hoy y que no haya una guía del mismo tractor en los últimos 30 min.
 4. Se responde al mensaje del chofer con el link y a Marcelo con el resumen.
 
 ## Seguridad
@@ -94,8 +94,8 @@ En Actions se guarda en la rama `estado` al final de cada corrida.
 Para probar contra el sistema real sin dejar una guía por prueba: con `ENSAYO=1` la primera prueba crea
 una guía con el movimiento diferido (`ENSAYO_DIFERIDO_MIN`, 60 por defecto) y las siguientes la editan
 con `PUT /guia/<id>`, corriendo otra vez el horario. La web permite editar mientras
-`ahora - movimiento <= 5 h` (`editable()` del listado). El id queda en `estado.guia_ensayo`. No suma al
-tope diario. Al terminar se vuelve a `ENSAYO=0`; la guía de ensayo queda con los datos de la última prueba.
+`ahora - movimiento <= 5 h` (`editable()` del listado). El id queda en `estado.guia_ensayo`.
+Al terminar se vuelve a `ENSAYO=0`; la guía de ensayo queda con los datos de la última prueba.
 
 ## Flota y propios (planilla de Marcelo, 29/10/2026)
 

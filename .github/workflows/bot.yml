@@ -57,7 +57,6 @@ jobs:
           APP_URL: ${{ secrets.APP_URL }}      # app de equipos HSV: se le avisa cada guía emitida (opcional)
           APP_CLAVE: ${{ secrets.APP_CLAVE }}  # clave compartida con esa app; sin las dos no avisa
           EMITIR: ${{ vars.EMITIR }}
-          MAX_GUIAS_DIA: ${{ vars.MAX_GUIAS_DIA }}
           ENSAYO: ${{ vars.ENSAYO }}
           ENSAYO_DIFERIDO_MIN: ${{ vars.ENSAYO_DIFERIDO_MIN }}
           GH_TOKEN: ${{ github.token }}

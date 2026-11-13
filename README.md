@@ -91,7 +91,7 @@ Ahora Telegram le manda cada mensaje **al instante** al Worker de Cloudflare (we
    - **Ensayo** (`ENSAYO` = `1`) **no funciona**: el sistema no deja editar guías (HTTP 403). Dejarlo en `0`.
      Lo que hacía: la primera prueba crea **una** guía con el
      movimiento diferido `ENSAYO_DIFERIDO_MIN` minutos (60 por defecto) y las siguientes **editan esa
-     misma guía** (la web deja editar hasta 5 h después del movimiento). No suma al tope diario.
+     misma guía** (la web deja editar hasta 5 h después del movimiento).
      Al terminar: `ENSAYO` = `0`.
 
 ## Perfil del bot en Telegram
@@ -221,7 +221,7 @@ Iniciar en el bot nuevo.
   - `/prueba`: revisa sitio, login, guías, Mis Camiones y límites, y cómo sale cada tractor (propio
     con su batea, propio con la batea a mano, o terceros). No crea nada.
   - `/prueba guía a Tunuyán TR32 Martinez`: **prueba real, sin confirmaciones**. Emite la guía de verdad
-    al instante (aunque `EMITIR` esté en 0, sin tope diario ni control de duplicados) y te llega el
+    al instante (aunque `EMITIR` esté en 0, sin control de duplicados) y te llega el
     resumen, el link y el **PDF**. Solo la frenan las validaciones (pesos, departamento, conductor).
 - Toda guía emitida llega con el resumen, el link y el PDF adjunto (`guia-<ID>.pdf`), al que la pidió y
   también a vos en la copia (el bot te copia el mismo PDF que recibió el chofer). Si el PDF no
@@ -376,7 +376,7 @@ Revisión del 06/11/2026. Lo que está puesto:
 - **Nada de contar quién es chofer**: `/alta` con un DNI que no está en la lista contesta exactamente lo
   mismo que con uno que sí. Si no, probando DNIs se averigua quiénes trabajan en Hormiserv.
 - **Topes por persona y por día**: 5 avisos de alta fallida y 10 `/mejora` (que abre un issue en GitHub).
-  Las guías tienen su propio tope diario (`MAX_GUIAS_DIA`).
+  Las guías no tienen tope diario.
 - **Entrada**: todo lo que escribe el chofer se lee con expresiones regulares acotadas (internos,
   patentes, DNI, CUIT con dígito verificador). El ID de guía de `/pdf` tiene que ser 24 dígitos hexa.
   No hay base de datos ni HTML: no hay lugar para inyección de SQL ni XSS.
