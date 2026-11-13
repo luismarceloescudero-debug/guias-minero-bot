@@ -133,7 +133,7 @@ class Estado:
 
 
 class Bot:
-    def __init__(self, tg, sistema, flota, estado, admin_id, emitir=False, max_dia=15, ensayo=False, diferido_min=60,
+    def __init__(self, tg, sistema, flota, estado, admin_id, emitir=False, ensayo=False, diferido_min=60,
                  github=None, aviso_app=None):
         self.tg, self.sistema, self.estado = tg, sistema, estado
         self.aviso_app = aviso_app  # app de equipos HSV (Fase 3): se le avisa cada guía emitida; None = no avisa
@@ -142,7 +142,6 @@ class Bot:
         self.flota = aplicar_cambios(flota, estado.d["flota_cambios"])
         self.admin = int(admin_id)
         self.emitir = emitir
-        self.max_dia = max_dia
         # Ensayo: una sola guía real con el movimiento diferido, que se vuelve a editar en cada prueba
         self.ensayo, self.diferido_min = ensayo, diferido_min
 
@@ -374,8 +373,7 @@ class Bot:
         emitidas = sorted(por_estado.get("emitida", []), key=lambda x: x["creado"])
         trabadas = [x for e in ("a_mano", "revisar", "rechazada", "prueba") for x in por_estado.get(e, [])]
         pendientes = [x for e in ESPERANDO + ("cantera", "cantera_respondio", "reintentar") for x in por_estado.get(e, [])]
-        tope = f" de {self.max_dia}" if fecha == hoy_art() else ""
-        lineas = [titulo, f"Guías emitidas: {len(emitidas)}{tope}"]
+        lineas = [titulo, f"Guías emitidas: {len(emitidas)}"]
         lineas += [f"• {x['nombre'].title()}: {self._lugar(x['destino'])} ({x['creado'][11:16]})" for x in emitidas]
         if trabadas:
             lineas.append(f"Quedaron sin salir: {len(trabadas)}")
@@ -645,7 +643,7 @@ class Bot:
                                  for v in self.estado.d["canteras"].values()) or "ninguna"
             lineas = [f"Modo: {'ENSAYO (edita una guía diferida)' if self.ensayo else 'EMITE' if self.emitir else 'PRUEBA (no guarda guías)'}"
                       f"{' · EN PAUSA' if self.estado.d['pausa'] else ''}",
-                      f"Emitidas hoy: {self.estado.emitidas_hoy()} de {self.max_dia}",
+                      f"Emitidas hoy: {self.estado.emitidas_hoy()}",
                       f"Choferes dados de alta: {len(self.estado.d['choferes'])}",
                       f"Canteras en Telegram: {canteras}",
                       f"Grupos: {len(self.estado.d['grupos'])}",
@@ -2126,8 +2124,6 @@ class Bot:
                 return self._consultar(p, "Ya hay una guía de este tractor en los últimos 30 minutos.", texto)
             if self.estado.d["pausa"]:
                 return self._consultar(p, "Emisión automática en pausa.", texto)
-            if self.estado.emitidas_hoy() >= self.max_dia:
-                return self._consultar(p, f"Se llegó al tope de {self.max_dia} guías automáticas por día.", texto)
             if p["avisos"]:
                 return self._consultar(p, "El pedido trae algo raro.", texto)
 
