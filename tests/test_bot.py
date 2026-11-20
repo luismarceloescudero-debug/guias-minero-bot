@@ -646,6 +646,75 @@ class TestFlujo(unittest.TestCase):
         self.bot.revisar_colgados()
         self.assertEqual(self.estado.d["pedidos"]["k"]["estado"], "revisar")
 
+    # --- destino particular ---
+
+    def test_destino_libre_pide_departamento(self):
+        """Chofer escribe una dirección que no está en la lista: el bot pide el departamento."""
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia TR20 BA20", 70))
+        clave = f"{CHOFER}:70"
+        # El bot pregunta el destino con botones; uno de ellos es "Destino particular"
+        botones_dest = self.tg.a(CHOFER)[-1]["botones"]
+        etiquetas = [b[0] for fila in botones_dest for b in fila]
+        self.assertIn("📍 Destino particular", etiquetas)
+        # El chofer escribe una dirección libre
+        self.bot.procesar(msg(CHOFER, "calle milagros y mariani, guaymallen", 71))
+        p = self.estado.d["pedidos"][clave]
+        self.assertEqual(p["estado"], "esperando_depto")
+        ultimo = self.tg.a(CHOFER)[-1]["texto"]
+        self.assertIn("CALLE MILAGROS Y MARIANI, GUAYMALLEN", ultimo)
+        self.assertIn("departamento", ultimo.lower())
+        # Los botones de departamento deben estar presentes
+        botones_depto = self.tg.a(CHOFER)[-1]["botones"]
+        etiq_depto = [b[0] for fila in botones_depto for b in fila]
+        self.assertIn("Guaymallén", etiq_depto)
+
+    def test_destino_libre_completo_va_a_mano(self):
+        """Un pedido con destino particular llega a Marcelo para hacer a mano con todos los datos."""
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia TR20 BA20", 72))
+        clave = f"{CHOFER}:72"
+        self.bot.procesar(msg(CHOFER, "calle milagros y mariani, guaymallen", 73))
+        # Elegir departamento via botón
+        self.bot.procesar(boton(CHOFER, f"depto=Guaymallén:{clave}"))
+        p = self.estado.d["pedidos"][clave]
+        self.assertEqual(p["destino"], "#libre")
+        self.assertEqual(p["destino_libre"]["depto"], "Guaymallén")
+        # Confirmar
+        if p["estado"] == "confirmar":
+            self.bot.procesar(boton(CHOFER, f"si:{clave}"))
+        p = self.estado.d["pedidos"][clave]
+        self.assertEqual(p["estado"], "a_mano")
+        self.assertEqual(self.sis.creadas, [])
+        msg_admin = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("CALLE MILAGROS Y MARIANI", msg_admin)
+        self.assertIn("Guaymallén", msg_admin)
+
+    def test_boton_destino_particular_reinicia_captura(self):
+        """El botón 'Destino particular' pone el pedido en modo captura de dirección libre."""
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia TR20 BA20", 74))
+        clave = f"{CHOFER}:74"
+        self.bot.procesar(boton(CHOFER, f"libre_dest:{clave}"))
+        p = self.estado.d["pedidos"][clave]
+        self.assertEqual(p["estado"], "esperando_destino")
+        self.assertIsNone(p["destino"])
+        self.assertIsNone(p.get("destino_libre"))
+        self.assertIn("particular", self.tg.a(CHOFER)[-1]["texto"].lower())
+
+    def test_destino_libre_no_aparece_en_slash_direcciones(self):
+        """La entrada temporal #libre no debe mostrarse en /direcciones."""
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia TR20 BA20", 75))
+        clave = f"{CHOFER}:75"
+        self.bot.procesar(msg(CHOFER, "calle milagros y mariani", 76))
+        self.bot.procesar(boton(CHOFER, f"depto=Capital:{clave}"))
+        # Pedir /direcciones: no debe incluir "#libre"
+        self.bot.procesar(msg(CHOFER, "/direcciones"))
+        texto_dir = self.tg.a(CHOFER)[-1]["texto"]
+        self.assertNotIn("#libre", texto_dir)
+        self.assertNotIn("CALLE MILAGROS", texto_dir)
+
 
 if __name__ == "__main__":
     unittest.main()
