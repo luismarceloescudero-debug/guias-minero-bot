@@ -31,6 +31,7 @@ def cargar_flota(ruta=None):
 class Pedido:
     destino: str = None           # clave de lugares (ej. "san_martin")
     destino_libre_texto: str = None  # dirección libre mencionada con "DESTINO <texto>"
+    origen_libre_texto: str = None   # origen libre mencionado con "ORIGEN <texto>"
     origen: str = None            # clave de lugares; None = por defecto del vehículo
     tractor: str = None        # interno (ej. "TR21")
     batea: str = None          # interno (ej. "BA15")
@@ -98,7 +99,7 @@ def interpretar(texto, flota):
         usados.append((ini, fin, clave))
     for ini, fin, clave in sorted(usados):
         previa = t[:ini].split()[-1:] or [""]
-        if previa[0] in ("de", "desde", "del"):
+        if previa[0] in ("de", "desde", "del", "origen"):
             p.origen = clave
         else:
             p.destino = clave
@@ -111,6 +112,15 @@ def interpretar(texto, flota):
             texto_dest = m_dest.group(1).strip()
             if len(texto_dest) >= 5:
                 p.destino_libre_texto = texto_dest.upper()
+
+    # Origen libre: "ORIGEN <dirección>" cuando no coincide con ningún lugar conocido
+    if p.origen is None:
+        m_orig = re.search(r'\borigen\s+(.+?)(?=\s+destino\b|\s+(?:tr|tractor|vl|ba|batea)\s*\d|\s*$)',
+                           texto, re.IGNORECASE)
+        if m_orig:
+            texto_orig = m_orig.group(1).strip()
+            if len(texto_orig) >= 5:
+                p.origen_libre_texto = texto_orig.upper()
 
     p.chofer_dni, ambiguo = chofer_mencionado(texto, flota)
     if ambiguo:
