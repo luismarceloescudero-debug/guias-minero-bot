@@ -669,26 +669,23 @@ class TestFlujo(unittest.TestCase):
         etiq_depto = [b[0] for fila in botones_depto for b in fila]
         self.assertIn("Guaymallén", etiq_depto)
 
-    def test_destino_libre_completo_va_a_mano(self):
-        """Un pedido con destino particular llega a Marcelo para hacer a mano con todos los datos."""
+    def test_destino_libre_completo_auto_emite(self):
+        """Destino particular con dirección + departamento completos: se emite automáticamente."""
         self.alta()
         self.bot.procesar(msg(CHOFER, "guia TR20 BA20", 72))
         clave = f"{CHOFER}:72"
         self.bot.procesar(msg(CHOFER, "calle milagros y mariani, guaymallen", 73))
-        # Elegir departamento via botón
-        self.bot.procesar(boton(CHOFER, f"depto=Guaymallén:{clave}"))
         p = self.estado.d["pedidos"][clave]
         self.assertEqual(p["destino"], "#libre")
         self.assertEqual(p["destino_libre"]["depto"], "Guaymallén")
-        # Confirmar
         if p["estado"] == "confirmar":
             self.bot.procesar(boton(CHOFER, f"si:{clave}"))
         p = self.estado.d["pedidos"][clave]
-        self.assertEqual(p["estado"], "a_mano")
-        self.assertEqual(self.sis.creadas, [])
-        msg_admin = self.tg.a(ADMIN)[-1]["texto"]
-        self.assertIn("CALLE MILAGROS Y MARIANI", msg_admin)
-        self.assertIn("Guaymallén", msg_admin)
+        self.assertEqual(p["estado"], "emitida")
+        self.assertEqual(len(self.sis.creadas), 1)
+        g = self.sis.creadas[0]
+        self.assertEqual(g["depto"], "Guaymallén")
+        self.assertIn("CALLE MILAGROS Y MARIANI", g["destino"])
 
     def test_boton_destino_particular_reinicia_captura(self):
         """El botón 'Destino particular' pone el pedido en modo captura de dirección libre."""
@@ -716,7 +713,7 @@ class TestFlujo(unittest.TestCase):
         self.assertEqual(p["destino_libre"]["depto"], "Guaymallén")
 
     def test_destino_libre_en_un_solo_mensaje(self):
-        """'VL11 2 EJES ALOISE DESTINO CALLE MILAGROS Y MARIANI, M5527, GUAYMALLEN' → va a mano en 1 paso."""
+        """'VL11 2 EJES ALOISE DESTINO CALLE MILAGROS Y MARIANI, M5527, GUAYMALLEN' → emite en 1 paso."""
         self.alta("90000001")
         self.bot.procesar(msg(CHOFER,
                               "vl11 2 ejes aloise destino calle milagros y mariani, m5527, guaymallen", 82))
@@ -727,14 +724,53 @@ class TestFlujo(unittest.TestCase):
         self.assertIsNotNone(p.get("destino_libre"))
         self.assertEqual(p["destino_libre"]["depto"], "Guaymallén")
         self.assertIn("CALLE MILAGROS Y MARIANI", p["destino_libre"]["direccion"])
-        # Confirmar y verificar que va a mano con los datos completos
+        # Confirmar y verificar que se emite automáticamente (dirección completa)
         if p["estado"] == "confirmar":
             self.bot.procesar(boton(CHOFER, f"si:{clave}"))
         p = self.estado.d["pedidos"][clave]
-        self.assertEqual(p["estado"], "a_mano")
-        self.assertEqual(self.sis.creadas, [])
-        self.assertIn("CALLE MILAGROS Y MARIANI", self.tg.a(ADMIN)[-1]["texto"])
-        self.assertIn("Guaymallén", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertEqual(p["estado"], "emitida")
+        self.assertEqual(len(self.sis.creadas), 1)
+        g = self.sis.creadas[0]
+        self.assertEqual(g["depto"], "Guaymallén")
+        self.assertIn("CALLE MILAGROS Y MARIANI", g["destino"])
+        # Admin recibe el resumen con botón para guardar el destino
+        msgs_admin = [m for m in self.tg.a(ADMIN)
+                      if m.get("botones") and "guardar_libre" in str(m["botones"])]
+        self.assertTrue(msgs_admin)
+
+    def test_origen_palabra_clave_usa_lugar(self):
+        """'ORIGEN lujan' identifica el origen como lugar predefinido."""
+        p = interpretar("guia origen lujan a godoy cruz TR20", FLOTA)
+        self.assertEqual(p.origen, "lujan")
+        self.assertEqual(p.destino, "godoy_cruz")
+
+    def test_origen_libre_captura_texto(self):
+        """'ORIGEN calle xyz 999' sin coincidir con lugar conocido → origen_libre_texto."""
+        p = interpretar("GUIA ORIGEN calle xyz 999 DESTINO avenida abc 888 TR20 BA20", FLOTA)
+        self.assertEqual(p.origen_libre_texto, "CALLE XYZ 999")
+        self.assertIsNotNone(p.destino_libre_texto)
+
+    def test_boton_guardar_libre_crea_lugar(self):
+        """El botón 'Guardar como destino fijo' crea un lugar predefinido a partir del destino libre."""
+        self.alta("90000001")
+        self.bot.procesar(msg(CHOFER,
+                              "vl11 2 ejes aloise destino calle nueva 123, guaymallen", 85))
+        clave = f"{CHOFER}:85"
+        p = self.estado.d["pedidos"][clave]
+        if p["estado"] == "confirmar":
+            self.bot.procesar(boton(CHOFER, f"si:{clave}"))
+        p = self.estado.d["pedidos"][clave]
+        self.assertEqual(p["estado"], "emitida")
+        # Buscar el mensaje admin con el botón guardar_libre
+        msgs_con_boton = [m for m in self.tg.a(ADMIN)
+                          if m.get("botones") and "guardar_libre" in str(m["botones"])]
+        self.assertTrue(msgs_con_boton)
+        # Presionar el botón
+        self.bot.procesar(boton(ADMIN, f"guardar_libre:{clave}"))
+        # El bot debe confirmar que guardó el lugar (mensaje de /direcciones)
+        confirmacion = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("✅", confirmacion)
+        self.assertIn("Guaymallén", confirmacion)
 
     def test_destino_libre_no_aparece_en_slash_direcciones(self):
         """La entrada temporal #libre no debe mostrarse en /direcciones."""

@@ -479,7 +479,7 @@ class Bot:
             return self.tg.enviar(chat, f"Tu ID de Telegram es {uid}")
         if cmd == "/mejora":
             return self._mejora(uid, chat, arg, m)
-        if cmd in ("/direcciones", "/mapa", "/mapas"):
+        if cmd in ("/direcciones", "/mapa", "/mapas", "/editar"):
             if arg.strip() and privado and self.puede(uid, "direcciones"):
                 return self._lugar_nuevo(uid, chat, arg)
             return self._direcciones(chat, m if privado else None)
@@ -1534,6 +1534,13 @@ class Bot:
             p["confirmado"] = False
             self.estado.guardar()
             return self._avanzar(p)
+        if accion == "guardar_libre":
+            if uid != self.admin:
+                return self.tg.responder_boton(q["id"], "Solo Marcelo puede guardar destinos.")
+            if not p:
+                return self.tg.responder_boton(q["id"], "No encontré ese pedido.")
+            listo()
+            return self._guardar_libre_como_lugar(uid, msg.get("chat", {}).get("id", uid), clave)
         self.tg.responder_boton(q["id"])
 
     # ---------- destino particular (dirección libre) ----------
@@ -1584,6 +1591,27 @@ class Bot:
         p["confirmado"] = False
         self.estado.guardar()
         return self._avanzar(p)
+
+    def _guardar_libre_como_lugar(self, uid, chat, clave_pedido):
+        """Convierte el destino libre de un pedido en un lugar predefinido (botón admin / /editar)."""
+        p = self.estado.d["pedidos"].get(clave_pedido)
+        if not p or not p.get("destino_libre", {}).get("depto"):
+            return self.tg.enviar(chat, "No encontré ese destino con departamento.")
+        libre = p["destino_libre"]
+        depto = libre["depto"]
+        direccion = libre.get("direccion", "").strip()
+        partes = [x.strip() for x in direccion.split(",") if x.strip()]
+        # Quitar el departamento si ya está al final (auto-detección) para no duplicarlo
+        if partes and normalizar(partes[-1]) == normalizar(depto):
+            partes = partes[:-1]
+        partes.append(depto)
+        if len(partes) < 2:
+            partes.insert(0, depto)
+        nombre = partes[0][:50]
+        arg = f"{nombre}; {', '.join(partes)}"
+        if libre.get("provincia") and normalizar(libre["provincia"]) != "mendoza":
+            arg += f", {libre['provincia']}"
+        return self._lugar_nuevo(uid, chat, arg)
 
     # ---------- lógica del pedido ----------
 
@@ -1870,8 +1898,10 @@ class Bot:
 
     def _a_mano(self, p, motivo):
         p["estado"], p["motivo"] = "a_mano", motivo[:500]  # queda en el estado para revisarlo sin Telegram
+        botones = ([[("💾 Guardar como destino fijo", f"guardar_libre:{p['clave']}")]]
+                   if p.get("destino") == "#libre" and p.get("destino_libre", {}).get("depto") else None)
         self.tg.enviar(self.admin, f"✋ No puedo emitir el pedido de {p['nombre']} ({p['texto']!r}): {motivo}\n"
-                       "Hay que hacerla a mano en el sistema.")
+                       "Hay que hacerla a mano en el sistema.", botones=botones)
         return self.tg.enviar(p["chat"], "Recibido. Esta guía la carga Marcelo, te aviso.", p["msg"])
 
     def _emitir(self, p, chofer, aprobado=False):
@@ -1898,15 +1928,20 @@ class Bot:
         if not g_destino:
             if p.get("destino") == "#libre":
                 libre = p.get("destino_libre") or {}
-                detalle = (f"{libre.get('direccion', '(sin dirección)')}, "
-                           f"depto. {libre.get('depto', '(sin departamento)')}, "
-                           f"{libre.get('provincia', 'Mendoza')}")
-                conjunto_txt = (f"{c['tractor']} ({c['tractor_dominio']})"
-                                + (f" – {c['batea']} ({c['batea_dominio']})" if c.get("batea") else "")
-                                + f", {c['ejes']} ejes")
-                return self._a_mano(p, f"destino particular: {detalle}.\n"
-                                       f"Conjunto: {conjunto_txt} · Chofer: {chofer['nombre']} (DNI {chofer['dni']})")
-            return self._a_mano(p, f"nunca se emitió una guía a {self._lugar(p['destino'])}; la primera va a mano.")
+                if libre.get("depto") and libre.get("direccion"):
+                    # Dirección completa: construir g_destino sintético y continuar con la emisión normal
+                    g_destino = {
+                        "provinciaDestino": libre.get("provincia", "Mendoza"),
+                        "depto": libre["depto"],
+                        "localidadDestino": libre["depto"],
+                        "destino": libre["direccion"],
+                        "solicitadoPor": base.get("solicitadoPor", ""),
+                    }
+                else:
+                    return self._a_mano(p, f"destino particular sin departamento: "
+                                           f"{libre.get('direccion', '(sin dirección)')}.")
+            else:
+                return self._a_mano(p, f"nunca se emitió una guía a {self._lugar(p['destino'])}; la primera va a mano.")
 
         previa = G.ultima(guias, lambda g: g.get("dni") == chofer["dni"] and g.get("nombreApellido"))
         chofer = dict(chofer, nombre=previa["nombreApellido"] if previa else chofer["nombre"])
@@ -1973,7 +2008,10 @@ class Bot:
         doc = self.mandar_pdf(p["chat"], guia_id, f"Guía {guia_id} – {p['nombre']}", p["msg"])
         p["pdf_admin"] = bool(doc) and p["chat"] == self.admin  # si a Marcelo no le llega, /pdf solo lo reenvía
         if p["chat"] != self.admin:
-            self.tg.enviar(self.admin, f"✅ Guía emitida\n{texto}\n{mapas}\n{link}")
+            botones_admin = ([[("💾 Guardar como destino fijo", f"guardar_libre:{p['clave']}")]]
+                             if p.get("destino") == "#libre" else None)
+            self.tg.enviar(self.admin, f"✅ Guía emitida\n{texto}\n{mapas}\n{link}",
+                           botones=botones_admin)
             # La copia de Marcelo también lleva el PDF: se copia el que recibió el chofer (sin volver a bajarlo).
             # Si el PDF no salió, mandar_pdf ya le avisó con el motivo.
             if doc:
