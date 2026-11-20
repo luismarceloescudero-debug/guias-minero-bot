@@ -13,7 +13,7 @@ from .pedidos import (RE_PATENTE, Pedido, alias_de_razon_social, aplicar_cambios
                       formatear_cuit, interpretar, leer_identificacion, normalizar)
 from .sistema import ErrorSistema
 
-EN_CHARLA = ("confirmar", "esperando_conjunto", "esperando_destino", "esperando_chofer")  # esperando al que pidió
+EN_CHARLA = ("confirmar", "esperando_conjunto", "esperando_destino", "esperando_chofer", "esperando_depto")  # esperando al que pidió
 ESPERANDO = EN_CHARLA + ("consultar_admin",)
 AYUDA_ALTA = ("Para darte de alta:\n"
               "• Chofer: /alta y tu DNI o CUIL, ej: /alta 12345678\n"
@@ -79,6 +79,8 @@ MENU_ADMIN = MENU_ADMIN + [("permiso", "Dar permisos a un ayudante: /permiso Tor
 # QR del bot (no vence: es el link al bot, sin datos de nadie). Telegram baja la imagen de este servicio.
 QR_SERVICIO = "https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=20&data="
 PALABRAS_DE_ALTA = {"CON", "SIN", "BATEA", "CHOFER", "EJES", "EJE", "DNI", "DE", "Y", "VA", "LO", "MANEJA"}
+DEPTOS_MZA = ("Capital", "Godoy Cruz", "Guaymallén", "Las Heras", "Lavalle", "Luján de Cuyo",
+              "Maipú", "San Martín", "Junín", "Rivadavia", "San Rafael", "General Alvear", "Malargüe")
 
 
 def hoy_art():
@@ -425,6 +427,10 @@ class Bot:
             if abierto["estado"] == "esperando_chofer":
                 return self.tg.enviar(chat, "No encuentro ese chofer en la lista. Escribí su nombre y apellido o su DNI.",
                                       m["message_id"])
+            if abierto["estado"] == "esperando_destino":
+                return self._iniciar_destino_libre(abierto, chat, texto, m["message_id"])
+            if abierto["estado"] == "esperando_depto":
+                return self._completar_destino_libre(abierto, chat, texto)
 
         pedido = interpretar(texto, self._flota_con_canteras())
         if not privado and (pedido is None or not (pedido.pide_guia or pedido.cantera)):
@@ -1497,7 +1503,64 @@ class Bot:
             self.tg.enviar(self.admin, "Pedido cancelado.")
             return self.tg.enviar(p["chat"], "Marcelo revisó tu pedido: esta guía no sale por el bot. Hablá con él.",
                                   p["msg"])
+        if accion == "libre_dest" and p:
+            if uid != p["uid"]:
+                return self.tg.responder_boton(q["id"], "Este botón es para el que pidió la guía.")
+            if p["estado"] not in ("confirmar", "esperando_destino"):
+                return listo()
+            listo()
+            p["destino"] = None
+            p["destino_libre"] = None
+            p["estado"] = "esperando_destino"
+            self.estado.guardar()
+            return self.tg.enviar(p["chat"], "Escribí la dirección del destino particular (calle y número, o referencia):",
+                                  p["msg"])
+        if accion.startswith("depto=") and p:
+            if uid != p["uid"]:
+                return self.tg.responder_boton(q["id"], "Este botón es para el que pidió la guía.")
+            if p["estado"] != "esperando_depto":
+                return listo()
+            depto = accion[6:]
+            listo()
+            libre = p.get("destino_libre") or {}
+            libre["depto"] = depto
+            libre["nombre"] = f"{libre.get('direccion', '')[:50]}, {depto}"
+            libre["provincia"] = "Mendoza"
+            p["destino_libre"] = libre
+            p["destino"] = "#libre"
+            p["confirmado"] = False
+            self.estado.guardar()
+            return self._avanzar(p)
         self.tg.responder_boton(q["id"])
+
+    # ---------- destino particular (dirección libre) ----------
+
+    def _botones_deptos(self, clave):
+        op = [(d, f"depto={d}:{clave}") for d in DEPTOS_MZA]
+        return [op[i:i + 3] for i in range(0, len(op), 3)]
+
+    def _iniciar_destino_libre(self, p, chat, texto, msg_id):
+        dir_texto = " ".join(texto.split()).upper()
+        p["destino_libre"] = {"nombre": dir_texto[:50], "direccion": dir_texto,
+                              "buscar": [dir_texto[:50]], "alias": [normalizar(dir_texto)[:50]],
+                              "provincia": "Mendoza"}
+        p["estado"] = "esperando_depto"
+        self.estado.guardar()
+        return self.tg.enviar(chat, f"Dirección: {dir_texto[:60]}\n¿En qué departamento queda? Tocá uno:",
+                              msg_id, botones=self._botones_deptos(p["clave"]))
+
+    def _completar_destino_libre(self, p, chat, texto):
+        depto = " ".join(texto.split()).title()
+        libre = p.get("destino_libre") or {"nombre": "Destino particular", "buscar": [], "alias": [],
+                                           "direccion": "", "provincia": "Mendoza"}
+        libre["depto"] = depto
+        libre["nombre"] = f"{libre.get('direccion', '')[:50]}, {depto}"
+        libre["provincia"] = "Mendoza"
+        p["destino_libre"] = libre
+        p["destino"] = "#libre"
+        p["confirmado"] = False
+        self.estado.guardar()
+        return self._avanzar(p)
 
     # ---------- lógica del pedido ----------
 
@@ -1562,6 +1625,8 @@ class Bot:
         al chofer le sirve para ir, y a Marcelo para controlar que estén bien escritas."""
         lineas = ["📍 Direcciones cargadas (tocá el link y se abre en el mapa)"]
         for k, lugar in self.flota["lugares"].items():
+            if k == "#libre":
+                continue
             lineas.append("")
             lineas.append(f"{lugar['nombre']}" + (f" · {lugar['empresa']}" if lugar.get("empresa") else ""))
             lineas.append(lugar.get("direccion")
@@ -1578,7 +1643,9 @@ class Bot:
     def _botones_lugares(self, p, que, excluir=None):
         """Las direcciones precargadas (flota["lugares"]), de a dos por fila, para elegir origen o destino."""
         op = [(f"📍 {l['nombre']}", f"{que}={k}:{p['clave']}")
-              for k, l in self.flota["lugares"].items() if k != excluir]
+              for k, l in self.flota["lugares"].items() if k not in (excluir, "#libre")]
+        if que == "dest":
+            op.append(("📍 Destino particular", f"libre_dest:{p['clave']}"))
         return [op[i:i + 2] for i in range(0, len(op), 2)]
 
     def _origen_de(self, p):
@@ -1607,6 +1674,8 @@ class Bot:
                 "batea": None if sin_batea else p["batea"], "batea_dominio": ba, "origen_defecto": tr["origen"]}
 
     def _avanzar(self, p):
+        if p.get("destino") == "#libre" and p.get("destino_libre"):
+            self.flota["lugares"]["#libre"] = p["destino_libre"]
         chat, msg = p["chat"], p["msg"]
         chofer = chofer_por_dni(self.flota, p["dni"])
         hola = f"Hola {p['saludo']}!" if p.get("saludo") else "Hola!"
@@ -1804,6 +1873,16 @@ class Bot:
         if not base or not g_origen:
             return self._a_mano(p, f"no hay guías anteriores desde {self._lugar(origen)} para copiar.")
         if not g_destino:
+            if p.get("destino") == "#libre":
+                libre = p.get("destino_libre") or {}
+                detalle = (f"{libre.get('direccion', '(sin dirección)')}, "
+                           f"depto. {libre.get('depto', '(sin departamento)')}, "
+                           f"{libre.get('provincia', 'Mendoza')}")
+                conjunto_txt = (f"{c['tractor']} ({c['tractor_dominio']})"
+                                + (f" – {c['batea']} ({c['batea_dominio']})" if c.get("batea") else "")
+                                + f", {c['ejes']} ejes")
+                return self._a_mano(p, f"destino particular: {detalle}.\n"
+                                       f"Conjunto: {conjunto_txt} · Chofer: {chofer['nombre']} (DNI {chofer['dni']})")
             return self._a_mano(p, f"nunca se emitió una guía a {self._lugar(p['destino'])}; la primera va a mano.")
 
         previa = G.ultima(guias, lambda g: g.get("dni") == chofer["dni"] and g.get("nombreApellido"))
