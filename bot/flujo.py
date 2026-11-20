@@ -456,7 +456,10 @@ class Bot:
                                     pedido.tractor, de_la_guia["dni"])))),
              "estado": "nuevo"}
         self.estado.d["pedidos"][clave] = p
-        self._avanzar(p)
+        if pedido.destino_libre_texto and not pedido.destino:
+            self._iniciar_destino_libre(p, chat, pedido.destino_libre_texto, m["message_id"])
+        else:
+            self._avanzar(p)
 
     def _comando(self, uid, chat, texto, m, privado):
         cmd, arg = (re.match(r"(\S+)\s*(.*)", texto, re.S).groups())
@@ -1535,22 +1538,42 @@ class Bot:
 
     # ---------- destino particular (dirección libre) ----------
 
+    def _detectar_depto(self, texto):
+        """Detecta un departamento de Mendoza en un texto de dirección. None si no hay."""
+        t = normalizar(texto)
+        for d in DEPTOS_MZA:
+            if re.search(rf'\b{re.escape(normalizar(d))}\b', t):
+                return d
+        return None
+
     def _botones_deptos(self, clave):
         op = [(d, f"depto={d}:{clave}") for d in DEPTOS_MZA]
         return [op[i:i + 3] for i in range(0, len(op), 3)]
 
     def _iniciar_destino_libre(self, p, chat, texto, msg_id):
-        dir_texto = " ".join(texto.split()).upper()
-        p["destino_libre"] = {"nombre": dir_texto[:50], "direccion": dir_texto,
-                              "buscar": [dir_texto[:50]], "alias": [normalizar(dir_texto)[:50]],
-                              "provincia": "Mendoza"}
+        # Quitar la palabra "DESTINO" inicial si el chofer la incluyó
+        dir_texto = re.sub(r'^DESTINO\s+', '', " ".join(texto.split()).upper())
+        depto = self._detectar_depto(dir_texto)
+        libre = {"nombre": dir_texto[:50], "direccion": dir_texto,
+                 "buscar": [dir_texto[:50]], "alias": [normalizar(dir_texto)[:50]],
+                 "provincia": "Mendoza"}
+        if depto:
+            # El texto ya tiene departamento: completar sin preguntar
+            libre["depto"] = depto
+            libre["nombre"] = f"{dir_texto[:50]}, {depto}"
+            p["destino_libre"] = libre
+            p["destino"] = "#libre"
+            p["confirmado"] = False
+            self.estado.guardar()
+            return self._avanzar(p)
+        p["destino_libre"] = libre
         p["estado"] = "esperando_depto"
         self.estado.guardar()
-        return self.tg.enviar(chat, f"Dirección: {dir_texto[:60]}\n¿En qué departamento queda? Tocá uno:",
+        return self.tg.enviar(chat, f"Dirección: {dir_texto[:60]}\n¿En qué departamento queda? Tocá uno o escribilo:",
                               msg_id, botones=self._botones_deptos(p["clave"]))
 
     def _completar_destino_libre(self, p, chat, texto):
-        depto = " ".join(texto.split()).title()
+        depto = self._detectar_depto(texto) or " ".join(texto.split()).title()
         libre = p.get("destino_libre") or {"nombre": "Destino particular", "buscar": [], "alias": [],
                                            "direccion": "", "provincia": "Mendoza"}
         libre["depto"] = depto

@@ -648,8 +648,8 @@ class TestFlujo(unittest.TestCase):
 
     # --- destino particular ---
 
-    def test_destino_libre_pide_departamento(self):
-        """Chofer escribe una dirección que no está en la lista: el bot pide el departamento."""
+    def test_destino_libre_pide_departamento_si_falta(self):
+        """Dirección vaga (sin depto ni CP): el bot pregunta el departamento."""
         self.alta()
         self.bot.procesar(msg(CHOFER, "guia TR20 BA20", 70))
         clave = f"{CHOFER}:70"
@@ -657,12 +657,12 @@ class TestFlujo(unittest.TestCase):
         botones_dest = self.tg.a(CHOFER)[-1]["botones"]
         etiquetas = [b[0] for fila in botones_dest for b in fila]
         self.assertIn("📍 Destino particular", etiquetas)
-        # El chofer escribe una dirección libre
-        self.bot.procesar(msg(CHOFER, "calle milagros y mariani, guaymallen", 71))
+        # El chofer escribe una dirección vaga, sin departamento
+        self.bot.procesar(msg(CHOFER, "calle milagros y mariani 123", 71))
         p = self.estado.d["pedidos"][clave]
         self.assertEqual(p["estado"], "esperando_depto")
         ultimo = self.tg.a(CHOFER)[-1]["texto"]
-        self.assertIn("CALLE MILAGROS Y MARIANI, GUAYMALLEN", ultimo)
+        self.assertIn("CALLE MILAGROS Y MARIANI 123", ultimo)
         self.assertIn("departamento", ultimo.lower())
         # Los botones de departamento deben estar presentes
         botones_depto = self.tg.a(CHOFER)[-1]["botones"]
@@ -701,6 +701,40 @@ class TestFlujo(unittest.TestCase):
         self.assertIsNone(p["destino"])
         self.assertIsNone(p.get("destino_libre"))
         self.assertIn("particular", self.tg.a(CHOFER)[-1]["texto"].lower())
+
+    def test_destino_libre_con_depto_en_texto_no_pregunta(self):
+        """Si la dirección ya tiene el departamento (ej. GUAYMALLEN), va directo a confirmación."""
+        self.alta()
+        self.bot.procesar(msg(CHOFER, "guia TR20 BA20", 80))
+        clave = f"{CHOFER}:80"
+        # El chofer escribe la dirección con el departamento incluido
+        self.bot.procesar(msg(CHOFER, "calle milagros y mariani, m5527, guaymallen", 81))
+        p = self.estado.d["pedidos"][clave]
+        # NO debe preguntar por departamento: debe ir directo a "confirmar" o "a_mano"
+        self.assertNotEqual(p["estado"], "esperando_depto")
+        self.assertEqual(p["destino"], "#libre")
+        self.assertEqual(p["destino_libre"]["depto"], "Guaymallén")
+
+    def test_destino_libre_en_un_solo_mensaje(self):
+        """'VL11 2 EJES ALOISE DESTINO CALLE MILAGROS Y MARIANI, M5527, GUAYMALLEN' → va a mano en 1 paso."""
+        self.alta("90000001")
+        self.bot.procesar(msg(CHOFER,
+                              "vl11 2 ejes aloise destino calle milagros y mariani, m5527, guaymallen", 82))
+        clave = f"{CHOFER}:82"
+        p = self.estado.d["pedidos"][clave]
+        # Debe haber captado el destino libre directamente, sin pasar por "esperando_destino"
+        self.assertEqual(p.get("destino"), "#libre")
+        self.assertIsNotNone(p.get("destino_libre"))
+        self.assertEqual(p["destino_libre"]["depto"], "Guaymallén")
+        self.assertIn("CALLE MILAGROS Y MARIANI", p["destino_libre"]["direccion"])
+        # Confirmar y verificar que va a mano con los datos completos
+        if p["estado"] == "confirmar":
+            self.bot.procesar(boton(CHOFER, f"si:{clave}"))
+        p = self.estado.d["pedidos"][clave]
+        self.assertEqual(p["estado"], "a_mano")
+        self.assertEqual(self.sis.creadas, [])
+        self.assertIn("CALLE MILAGROS Y MARIANI", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertIn("Guaymallén", self.tg.a(ADMIN)[-1]["texto"])
 
     def test_destino_libre_no_aparece_en_slash_direcciones(self):
         """La entrada temporal #libre no debe mostrarse en /direcciones."""

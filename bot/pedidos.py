@@ -29,8 +29,9 @@ def cargar_flota(ruta=None):
 
 @dataclass
 class Pedido:
-    destino: str = None        # clave de lugares (ej. "san_martin")
-    origen: str = None         # clave de lugares; None = por defecto del vehículo
+    destino: str = None           # clave de lugares (ej. "san_martin")
+    destino_libre_texto: str = None  # dirección libre mencionada con "DESTINO <texto>"
+    origen: str = None            # clave de lugares; None = por defecto del vehículo
     tractor: str = None        # interno (ej. "TR21")
     batea: str = None          # interno (ej. "BA15")
     sin_batea: bool = False    # VL11: volcador chico, sin batea
@@ -102,10 +103,19 @@ def interpretar(texto, flota):
         else:
             p.destino = clave
 
+    # Destino libre: "DESTINO <dirección>" cuando no coincide con ningún lugar conocido
+    if p.destino is None:
+        m_dest = re.search(r'\bdestino\s+(.+?)(?=\s+(?:tr|tractor|vl|ba|batea)\s*\d|\s*$)',
+                           texto, re.IGNORECASE)
+        if m_dest:
+            texto_dest = m_dest.group(1).strip()
+            if len(texto_dest) >= 5:
+                p.destino_libre_texto = texto_dest.upper()
+
     p.chofer_dni, ambiguo = chofer_mencionado(texto, flota)
     if ambiguo:
         p.avisos.append("El nombre del chofer coincide con más de uno de la lista.")
-    es_pedido = p.pide_guia or p.destino or p.tractor or p.batea or p.cantera  # "BA20" solo: respuesta a ¿qué batea?
+    es_pedido = p.pide_guia or p.destino or p.destino_libre_texto or p.tractor or p.batea or p.cantera  # "BA20" solo: respuesta a ¿qué batea?
     return p if es_pedido else None
 
 
