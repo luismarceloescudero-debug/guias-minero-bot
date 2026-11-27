@@ -210,6 +210,17 @@ class TestPedidos(unittest.TestCase):
         p = interpretar("guia vl11 a tunuyan", FLOTA)
         self.assertTrue(p.conjunto_explicito)
 
+    def test_cargar_flota_tolera_bom_en_env(self):
+        """FLOTA_JSON con BOM (EF BB BF) no debe romper la carga: PowerShell lo agrega al pipear a gh."""
+        import os
+        from unittest import mock
+        flota_con_bom = "﻿" + Path(__file__).resolve().parent.parent.joinpath(
+            "datos", "flota.ejemplo.json").read_text(encoding="utf-8")
+        with mock.patch.dict(os.environ, {"FLOTA_JSON": flota_con_bom}):
+            from bot.pedidos import cargar_flota
+            f = cargar_flota()
+        self.assertIn("tractores", f)
+
 
 class TestGuia(unittest.TestCase):
     def test_pisa_pesos_de_la_copia_con_6_ejes(self):
