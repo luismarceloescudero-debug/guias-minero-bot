@@ -20,7 +20,7 @@ AYUDA_ALTA = ("Para darte de alta:\n"
               "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.")
 AYUDA_MEJORA = "¿Querés que el bot haga algo distinto? Mandá /mejora y contalo, ej: /mejora que me avise cuando sale la guía"
 AYUDA_MAPAS = "Las direcciones de las plantas, con link para abrirlas en el mapa: /direcciones"
-AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, ej. /prueba guía a Tunuyán TR32 Martinez, emite una guía REAL al instante)\n"
+AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, ej. /prueba guía a Tunuyán TR32 Martinez, emite una guía REAL al instante) /resumen (con fecha: /resumen ayer, /resumen 25/11)\n"
                "Propios: /flota · /chofer 33765886 SANTIAGO MUÑOZ · /conjunto TR18 Torres (chofer del tractor) · "
                "/batea BA23 AB123CD (te pregunto los ejes) · /baja BA14 · "
                "/tractor TR40 AB123CD 3 (ejes del tractor; y si querés, el chofer: /tractor TR40 AB123CD 3 Torres)\n"
@@ -327,6 +327,39 @@ class Bot:
         return any(int(x["creado"][11:13]) >= desde_hora or x["estado"] in ESPERANDO + ("cantera", "revisar")
                    for x in self._pedidos_del(fecha))
 
+    def _resumen_interactivo(self, uid, chat, arg):
+        """Responde /resumen con el resumen del día pedido y botones para PDFs y links."""
+        fecha = self._parsear_fecha_resumen(arg.strip())
+        if fecha is None:
+            return self.tg.enviar(chat, "No entendí la fecha. Usá: /resumen, /resumen ayer o /resumen 25/11")
+        try:
+            titulo = f"📋 Resumen {datetime.strptime(fecha, '%Y-%m-%d').strftime('%d/%m/%Y')}"
+        except ValueError:
+            titulo = f"📋 Resumen {fecha}"
+        lineas = self._resumen_de(fecha, titulo)
+        if not lineas:
+            label = "Hoy" if fecha == hoy_art() else fecha
+            return self.tg.enviar(chat, f"{label} no hubo actividad registrada.")
+        botones = [[("📥 PDFs del día", f"pdfs_dia:{fecha}"), ("🔗 Links", f"links_dia:{fecha}")]]
+        return self.tg.enviar(chat, "\n".join(lineas), botones=botones)
+
+    @staticmethod
+    def _parsear_fecha_resumen(arg):
+        """Convierte el argumento de /resumen en una fecha YYYY-MM-DD. None si no se entiende."""
+        if not arg:
+            return hoy_art()
+        ahora = datetime.now(G.ART)
+        if normalizar(arg) in ("ayer", "anterior"):
+            return (ahora - timedelta(days=1)).strftime("%Y-%m-%d")
+        for fmt in ("%d/%m", "%d/%m/%Y", "%d-%m", "%d-%m-%Y"):
+            try:
+                d = datetime.strptime(arg, fmt)
+                year = ahora.year if "%Y" not in fmt else d.year
+                return d.replace(year=year).strftime("%Y-%m-%d")
+            except ValueError:
+                continue
+        return None
+
     def _resumen_de(self, fecha, titulo):
         """Las líneas del resumen de un día, o una lista vacía si ese día no pasó nada."""
         del_dia = self._pedidos_del(fecha)
@@ -530,6 +563,8 @@ class Bot:
         if cmd == "/seguir":
             self.estado.d["pausa"] = False
             return self.tg.enviar(chat, "▶️ Emisión automática activa.")
+        if cmd == "/resumen":
+            return self._resumen_interactivo(uid, chat, arg)
         if cmd == "/estado":
             abiertos = [p for p in self.estado.d["pedidos"].values() if p["estado"] in ESPERANDO + ("cantera",)]
             canteras = ", ".join(f"{v['razon_social']} ({formatear_cuit(v['cuit'])})"
@@ -1456,6 +1491,30 @@ class Bot:
                 return contar(f"{nombre} quedó conectada al bot.")
             self.tg.enviar(alta["chat"], f"No fue aprobado. Hablá con {self.empresa}.")
             return contar(f"Rechazado: {nombre}.")
+
+        if accion in ("pdfs_dia", "links_dia"):
+            if uid != self.admin:
+                return self.tg.responder_boton(q["id"], "Solo Marcelo.")
+            emitidas_dia = sorted(
+                [x for x in self.estado.d["pedidos"].values()
+                 if x["estado"] == "emitida" and x.get("guia_id") and x["creado"][:10] == clave],
+                key=lambda x: x["creado"])
+            if not emitidas_dia:
+                return self.tg.responder_boton(q["id"], "No hay guías emitidas ese día.")
+            dest_chat = msg.get("chat", {}).get("id", uid)
+            listo()
+            if accion == "pdfs_dia":
+                self.tg.enviar(dest_chat, f"Te mando {len(emitidas_dia)} PDFs...")
+                for pe in emitidas_dia:
+                    self.mandar_pdf(dest_chat, pe["guia_id"],
+                                   f"Guía – {pe['nombre'].title()} → {self._lugar(pe.get('destino', '?'))} ({pe['creado'][11:16]})")
+            else:
+                lineas = [f"Links de guías del {clave}:"]
+                for pe in emitidas_dia:
+                    lineas.append(f"• {pe['nombre'].title()} → {self._lugar(pe.get('destino', '?'))} ({pe['creado'][11:16]})")
+                    lineas.append(f"  {self.sistema.link(pe['guia_id'])}")
+                self.tg.enviar(dest_chat, "\n".join(lineas))
+            return
 
         p = self.estado.d["pedidos"].get(clave)
         if not p:

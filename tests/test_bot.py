@@ -1278,6 +1278,74 @@ class TestResumenYDespertador(unittest.TestCase):
             F.datetime = real
         self.assertEqual(self.tg.a(ADMIN), [])
 
+    def test_resumen_interactivo_sin_actividad(self):
+        """/resumen sin pedidos devuelve mensaje de que no hubo actividad."""
+        self.bot.procesar(msg(ADMIN, "/resumen"))
+        t = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("no hubo actividad", t)
+
+    def test_resumen_interactivo_con_emitidas_muestra_botones(self):
+        """/resumen con guías emitidas muestra el resumen con botones PDFs y Links."""
+        self.alta()
+        self.pedir(CHOFER, "guia a tunuyan TR21 BA15")
+        self.bot.procesar(msg(ADMIN, "/resumen"))
+        t = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("Resumen", t)
+        self.assertIn("Guías emitidas: 1", t)
+        botones = self.tg.a(ADMIN)[-1]["botones"]
+        self.assertIsNotNone(botones)
+        botones_str = str(botones)
+        self.assertIn("pdfs_dia", botones_str)
+        self.assertIn("links_dia", botones_str)
+
+    def test_resumen_boton_links_manda_links(self):
+        """El botón 🔗 Links manda los links de las guías del día."""
+        from bot.flujo import hoy_art
+        self.alta()
+        self.pedir(CHOFER, "guia a tunuyan TR21 BA15", mid=50)
+        clave_pedido = f"{CHOFER}:50"
+        self.estado.d["pedidos"][clave_pedido]["guia_id"] = "abc123"
+        self.estado.guardar()
+        self.bot.procesar(boton(ADMIN, f"links_dia:{hoy_art()}"))
+        t = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("Links de guías del", t)
+        self.assertIn("abc123", t)
+
+    def test_resumen_boton_pdfs_manda_documentos(self):
+        """El botón 📥 PDFs manda los archivos PDF de las guías del día."""
+        from bot.flujo import hoy_art
+        self.alta()
+        self.pedir(CHOFER, "guia a tunuyan TR21 BA15", mid=51)
+        clave_pedido = f"{CHOFER}:51"
+        self.estado.d["pedidos"][clave_pedido]["guia_id"] = "def456"
+        self.estado.guardar()
+        self.bot.procesar(boton(ADMIN, f"pdfs_dia:{hoy_art()}"))
+        docs = getattr(self.tg, "documentos", [])
+        self.assertTrue(any("def456" in url for _, url in docs))
+
+    def test_resumen_fecha_invalida(self):
+        """/resumen con texto raro devuelve mensaje de error."""
+        self.bot.procesar(msg(ADMIN, "/resumen noesunafecha"))
+        t = self.tg.a(ADMIN)[-1]["texto"]
+        self.assertIn("No entendí", t)
+
+    def test_parsear_fecha_resumen_vacio(self):
+        """Sin argumento devuelve hoy."""
+        from bot.flujo import Bot, hoy_art
+        self.assertEqual(Bot._parsear_fecha_resumen(""), hoy_art())
+
+    def test_parsear_fecha_resumen_ayer(self):
+        """'ayer' devuelve la fecha de ayer."""
+        from bot.flujo import Bot, hoy_art
+        ayer = (datetime.now(G.ART) - timedelta(days=1)).strftime("%Y-%m-%d")
+        self.assertEqual(Bot._parsear_fecha_resumen("ayer"), ayer)
+
+    def test_parsear_fecha_resumen_dia_mes(self):
+        """'25/11' devuelve la fecha del año actual."""
+        from bot.flujo import Bot
+        resultado = Bot._parsear_fecha_resumen("25/11")
+        self.assertTrue(resultado.endswith("-11-25"))
+
 
 class TestParejas(unittest.TestCase):
     """Qué conjuntos conviene registrar en Mis Camiones: cada batea entra en un solo camión."""
