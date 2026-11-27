@@ -22,7 +22,8 @@ def normalizar(texto):
 def cargar_flota(ruta=None):
     """La flota real tiene DNIs: viene del secreto FLOTA_JSON o de datos/flota.json (fuera de git)."""
     if ruta is None and os.environ.get("FLOTA_JSON", "").strip():
-        return json.loads(os.environ["FLOTA_JSON"])
+        # lstrip('﻿'): PowerShell puede agregar BOM (EF BB BF) al pipear a gh secret set
+        return json.loads(os.environ["FLOTA_JSON"].lstrip("﻿"))
     with open(ruta or RUTA_FLOTA, encoding="utf-8") as f:
         return json.load(f)
 
