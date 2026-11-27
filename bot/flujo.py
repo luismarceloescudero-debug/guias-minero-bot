@@ -133,8 +133,9 @@ class Estado:
 
 class Bot:
     def __init__(self, tg, sistema, flota, estado, admin_id, emitir=False, max_dia=15, ensayo=False, diferido_min=60,
-                 github=None):
+                 github=None, aviso_app=None):
         self.tg, self.sistema, self.estado = tg, sistema, estado
+        self.aviso_app = aviso_app  # app de equipos HSV (Fase 3): se le avisa cada guía emitida; None = no avisa
         self.github = github  # para anotar los /mejora como issues; None = solo se le avisa al admin
         self.flota_base = flota
         self.flota = aplicar_cambios(flota, estado.d["flota_cambios"])
@@ -2000,6 +2001,7 @@ class Bot:
         p["estado"], p["guia_id"] = "emitida", guia_id
         self.estado.sumar_emitida()
         self.estado.guardar()
+        self._avisar_a_la_app(p, g, c, guia_id, origen)
         link = self.sistema.link(guia_id)
         mapas = "\n".join(f"📍 {que}: {m}" for que, m in (("Origen", self._mapa(origen)),
                                                       ("Destino", self._mapa(p["destino"]))) if m)
@@ -2021,6 +2023,27 @@ class Bot:
                 except (RuntimeError, OSError, KeyError):
                     p["pdf_admin"] = bool(self.mandar_pdf(self.admin, guia_id, f"Guía {guia_id} – {p['nombre']}"))
         self.estado.guardar()
+
+    def _avisar_a_la_app(self, p, g, c, guia_id, origen):
+        """Fase 3: le cuenta a la app de equipos que salió esta guía (un viaje más en su base). Mejor esfuerzo: la guía ya
+        está emitida, así que ningún error de acá puede frenar nada."""
+        if not self.aviso_app:
+            return
+        try:
+            cantera = p.get("cantera")
+            cantera = cantera.get("nombre") if isinstance(cantera, dict) else cantera
+            try:
+                dia = datetime.fromisoformat(g["diaMovimiento"].replace("Z", "+00:00")).astimezone(G.ART).date().isoformat()
+            except (KeyError, ValueError):
+                dia = hoy_art()
+            datos = {"guia_id": guia_id, "fecha": dia, "tractor": c["tractor"], "tractor_dominio": c["tractor_dominio"],
+                     "batea": c.get("batea"), "batea_dominio": c.get("batea_dominio"), "dni": g.get("dni"),
+                     "chofer": g.get("nombreApellido"), "ejes": c["ejes"], "neto": g.get("pesoNeto"), "bruto": g.get("peso"),
+                     "origen": self._lugar(origen), "destino": self._lugar(p["destino"]), "cantera": cantera or None}
+            if not self.aviso_app.avisar(datos):
+                print(f"Aviso a la app de equipos NO llegó (guía {guia_id}): {getattr(self.aviso_app, 'ultimo_error', '')}", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001
+            print(f"Aviso a la app de equipos falló (guía {guia_id}): {type(e).__name__}: {e}", file=sys.stderr)
 
     # ---------- ensayo: una guía de prueba diferida que se edita en cada prueba ----------
 

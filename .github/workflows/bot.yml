@@ -52,6 +52,8 @@ jobs:
           GUIAS_EMAIL: ${{ secrets.GUIAS_EMAIL }}
           GUIAS_PASSWORD: ${{ secrets.GUIAS_PASSWORD }}
           FLOTA_JSON: ${{ secrets.FLOTA_JSON }}
+          APP_URL: ${{ secrets.APP_URL }}      # app de equipos HSV: se le avisa cada guía emitida (opcional)
+          APP_CLAVE: ${{ secrets.APP_CLAVE }}  # clave compartida con esa app; sin las dos no avisa
           EMITIR: ${{ vars.EMITIR }}
           MAX_GUIAS_DIA: ${{ vars.MAX_GUIAS_DIA }}
           ENSAYO: ${{ vars.ENSAYO }}

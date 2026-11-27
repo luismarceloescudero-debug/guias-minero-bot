@@ -1,0 +1,34 @@
+"""Aviso de cada guía emitida a la app de equipos HSV (Fase 3).
+
+Un solo pedido `POST {APP_URL}/api/guia` con la clave compartida en el encabezado `X-Clave-Guias`. Es de mejor esfuerzo:
+la guía ya salió en el sistema oficial, así que si la app no responde el bot sigue como si nada (nunca levanta una excepción).
+Solo avisa; no cruza ni decide nada. Variables (GitHub Secrets o .env): APP_URL y APP_CLAVE; sin las dos no avisa.
+"""
+import json
+import urllib.request
+
+TIEMPO_MAXIMO = 8  # segundos: el aviso nunca debe demorar la emisión
+
+
+class AvisoApp:
+    def __init__(self, url, clave):
+        self.url, self._clave = url.rstrip("/"), clave
+        self.ultimo_error = ""
+
+    def avisar(self, datos):
+        """True si la app lo recibió. Cualquier falla devuelve False y deja el motivo (sin la clave) en `ultimo_error`."""
+        try:
+            req = urllib.request.Request(
+                self.url + "/api/guia", data=json.dumps(datos, ensure_ascii=False).encode("utf-8"), method="POST",
+                headers={"Content-Type": "application/json", "X-Clave-Guias": self._clave})
+            with urllib.request.urlopen(req, timeout=TIEMPO_MAXIMO) as r:
+                return 200 <= r.status < 300
+        except Exception as e:  # noqa: BLE001 - el aviso jamás puede romper una emisión
+            self.ultimo_error = f"{type(e).__name__}: {e}".replace(self._clave, "***")
+            return False
+
+
+def desde_entorno(env):
+    """La app a la que se avisa, o None si falta APP_URL o APP_CLAVE."""
+    url, clave = (env.get("APP_URL") or "").strip(), (env.get("APP_CLAVE") or "").strip()
+    return AvisoApp(url, clave) if url and clave else None
