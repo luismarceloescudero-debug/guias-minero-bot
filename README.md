@@ -348,6 +348,13 @@ Revisión del 06/11/2026. Lo que está puesto:
 - **El estado se poda**: los pedidos de más de 60 días se borran en cada arranque (se conserva el último
   emitido de cada tractor). El `estado.json` viaja entero a la rama `estado` en cada corrida.
 
+## Aviso a la app de equipos (opcional)
+
+Cada guía emitida se avisa con un solo pedido a la app de equipos HSV (`POST {APP_URL}/api/guia`, clave en el encabezado
+`X-Clave-Guias`): ahí queda como un viaje y la app cruza (equipo FDS o en taller, batea de baja, conjunto distinto) y avisa
+por Telegram. Se activa con dos **secretos del repo**, `APP_URL` y `APP_CLAVE`; sin ellos no hace nada. Es de mejor esfuerzo:
+si la app no responde, la guía igual sale y el bot sigue (código en `bot/aviso_app.py`, tests en `tests/test_aviso_app.py`).
+
 ## Datos
 
 `datos/flota.json` (empresa, tractores, bateas, choferes con DNI, lugares, canteras) **no se sube a git**.

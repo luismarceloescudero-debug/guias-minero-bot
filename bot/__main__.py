@@ -14,6 +14,7 @@ import sys
 import time
 from pathlib import Path
 
+from .aviso_app import desde_entorno
 from .flujo import Bot, Estado
 from .github import GitHub
 from .pedidos import cargar_flota
@@ -55,7 +56,8 @@ def main(args):
     bot = Bot(tg, Sistema(requerida("GUIAS_EMAIL"), requerida("GUIAS_PASSWORD")), cargar_flota(), estado,
               requerida("ADMIN_CHAT_ID"), emitir=os.environ.get("EMITIR") == "1",
               max_dia=int(os.environ.get("MAX_GUIAS_DIA") or 15), ensayo=os.environ.get("ENSAYO") == "1",
-              diferido_min=int(os.environ.get("ENSAYO_DIFERIDO_MIN") or 60), github=github)
+              diferido_min=int(os.environ.get("ENSAYO_DIFERIDO_MIN") or 60), github=github,
+              aviso_app=desde_entorno(os.environ))  # APP_URL + APP_CLAVE: avisa cada guía a la app de equipos (opcional)
     bot.cargar_menu()  # el menú de comandos de Telegram, solo si cambió
     if "--pdf" in args:  # prueba: manda al admin el PDF de una guía ya emitida (python -m bot --pdf <ID>)
         gid = args[args.index("--pdf") + 1]
