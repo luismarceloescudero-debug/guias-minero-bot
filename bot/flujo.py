@@ -274,7 +274,8 @@ class Bot:
                 self.tg.enviar(self.admin, f"⚠️ El pedido de {p['nombre']} ({p['texto']!r}) se cortó "
                                "mientras se guardaba. Fijate en el sistema si la guía se creó; no lo reintento.")
                 self._avisar_al_chofer(p, "Tu guía quedó a medias: se cortó mientras se guardaba. "
-                                       "Marcelo la está revisando, no la pidas de nuevo todavía.")
+                                       "Ya le avisé a Marcelo para que se fije si se creó; no la pidas de nuevo "
+                                       "todavía.")
             elif p["estado"] in ESPERANDO + ("cantera",) and p["creado"][:10] < hoy_art():
                 p["estado"] = "vencido"
                 self._avisar_al_chofer(p, "Tu pedido de guía quedó sin terminar de ayer, así que lo cerré. "
@@ -325,7 +326,7 @@ class Bot:
     def _quedo_pendiente_de(self, fecha, desde_hora):
         """¿Vale la pena volver a contar ese día? Sí si entró algo después de la hora del resumen (no
         lo vio nadie) o si todavía hay algo sin cerrar."""
-        return any(int(x["creado"][11:13]) >= desde_hora or x["estado"] in ESPERANDO + ("cantera", "revisar")
+        return any(int(x["creado"][11:13]) >= desde_hora or x["estado"] in ESPERANDO + ("cantera", "revisar", "reintentar")
                    for x in self._pedidos_del(fecha))
 
     def _resumen_interactivo(self, uid, chat, arg):
@@ -371,7 +372,7 @@ class Bot:
             por_estado.setdefault(x["estado"], []).append(x)
         emitidas = sorted(por_estado.get("emitida", []), key=lambda x: x["creado"])
         trabadas = [x for e in ("a_mano", "revisar", "rechazada", "prueba") for x in por_estado.get(e, [])]
-        pendientes = [x for e in ESPERANDO + ("cantera", "cantera_respondio") for x in por_estado.get(e, [])]
+        pendientes = [x for e in ESPERANDO + ("cantera", "cantera_respondio", "reintentar") for x in por_estado.get(e, [])]
         tope = f" de {self.max_dia}" if fecha == hoy_art() else ""
         lineas = [titulo, f"Guías emitidas: {len(emitidas)}{tope}"]
         lineas += [f"• {x['nombre'].title()}: {self._lugar(x['destino'])} ({x['creado'][11:16]})" for x in emitidas]
@@ -383,31 +384,101 @@ class Bot:
             lineas += [f"• {x['nombre'].title()}: {x['texto']!r} ({x['estado']})" for x in pendientes]
         return lineas
 
-    def revisar_despertador(self, minutos=25):
-        """El despertador de Cloudflare arranca el bot cada minuto. Si entre dos corridas pasó mucho en
-        horario de trabajo, se cayó: el cron de respaldo de GitHub (una vez por hora) es el que lo nota
-        y avisa. Sin esto, Marcelo se enteraba cuando un chofer reclamaba."""
-        ahora = datetime.now(G.ART)
-        antes = self.estado.d.get("ultima_corrida")
-        self.estado.d["ultima_corrida"] = ahora.isoformat(timespec="seconds")
-        self.estado.guardar()
-        if not antes:
-            return False
-        try:
-            previa = datetime.fromisoformat(antes)
-        except ValueError:
-            return False
+    def medir_demora(self, updates, ahora=None, minutos=10):
+        """El despertador de Cloudflare arranca el bot al minuto de llegar un mensaje. Si un mensaje
+        esperó mucho más, el despertador falló (lo nota el cron de respaldo de GitHub, una vez por hora).
+        Antes se medía el hueco entre dos corridas y daba falsa alarma: sin pedidos el bot no corre, y
+        eso está bien (01/12: "Estuve 113 minutos sin correr" sin que nada fallara)."""
+        ahora = ahora or datetime.now(G.ART)
         laboral = (lambda d: d.weekday() < 6 and 7 <= d.hour < 20)
-        if previa.date() != ahora.date() or not laboral(previa) or not laboral(ahora):
-            return False  # de noche y los domingos no corre nadie: el hueco es normal
-        hueco = int((ahora - previa).total_seconds() // 60)
-        if hueco < minutos:
+        fechas = [datetime.fromtimestamp(u["message"]["date"], G.ART) for u in updates
+                  if isinstance((u.get("message") or {}).get("date"), int)]
+        fechas = [f for f in fechas if laboral(f) and f.date() == ahora.date()]
+        if not fechas:
             return False
-        self.tg.enviar(self.admin, f"⚠️ Estuve {hueco} minutos sin correr (desde las {previa.strftime('%H:%M')}). "
-                       "El despertador de Cloudflare puede estar caído: mirá el Worker. "
-                       "Mientras tanto corro una vez por hora por el respaldo de GitHub, así que los pedidos "
-                       "pueden tardar.")
+        espera = int((ahora - min(fechas)).total_seconds() // 60)
+        if espera < minutos:
+            return False
+        ultimo = self.estado.d.get("aviso_demora")
+        if ultimo and ahora - datetime.fromisoformat(ultimo) < timedelta(hours=1):
+            return False  # ya avisó hace poco: no llenar el chat
+        self.estado.d["aviso_demora"] = ahora.isoformat(timespec="seconds")
+        self.estado.guardar()
+        self.tg.enviar(self.admin, f"⚠️ Un mensaje esperó {espera} minutos hasta que arranqué (lo normal es 1 o "
+                       "2). El despertador de Cloudflare puede estar caído: mirá el Worker. Mientras tanto "
+                       "corro una vez por hora por el respaldo de GitHub.")
         return True
+
+    # ---------- página de Minería caída: el pedido espera y se reintenta solo ----------
+
+    REINTENTO_HORAS = 3
+
+    def hay_reintentos(self):
+        return any(x["estado"] == "reintentar" for x in self.estado.d["pedidos"].values())
+
+    def _esperar_mineria(self, p, e, aprobado):
+        """La página de Minería no responde: no es culpa del pedido ni del bot, y se arregla sola cuando
+        ellos la levantan. El pedido queda en espera y cada corrida lo reintenta (el despertador vuelve a
+        arrancar el bot cada pocos minutos mientras haya alguno). Se avisa UNA vez a cada uno."""
+        ahora = datetime.now(G.ART).isoformat(timespec="seconds")
+        primera = p["estado"] != "reintentar"
+        p["estado"], p["aprobado"], p["motivo"] = "reintentar", bool(aprobado or p.get("aprobado")), str(e)[:300]
+        p["reintentos"] = p.get("reintentos", 0) + 1
+        p.setdefault("reintentar_desde", ahora)
+        self.estado.d.setdefault("mineria_caida", {"desde": ahora})["error"] = str(e)[:300]
+        self.estado.guardar()
+        if not primera:
+            return
+        self.tg.enviar(self.admin, f"🔴 La página de Minería (transporteminero.mendoza.gov.ar) está caída: {e}\n"
+                       f"El pedido de {p['nombre']} queda en espera: lo reintento solo cada pocos minutos, hasta "
+                       f"{self.REINTENTO_HORAS} horas, y le aviso al chofer cuando salga. No tenés que hacer nada.",
+                       botones=[[("🔁 Probar ahora", f"emitir:{p['clave']}"), ("❌ Cancelar", f"cancelar:{p['clave']}")]])
+        self._avisar_al_chofer(p, "⏳ La página de Minería (la del gobierno, donde se cargan las guías) no anda "
+                               "en este momento. No es por tu pedido. La vuelvo a intentar sola cada pocos minutos "
+                               "y te mando la guía apenas salga. No hace falta que la pidas de nuevo.")
+
+    def _mineria_volvio(self):
+        caida = self.estado.d.pop("mineria_caida", None)
+        if not caida:
+            return
+        self.estado.guardar()
+        try:
+            minutos = int((datetime.now(G.ART) - datetime.fromisoformat(caida["desde"])).total_seconds() // 60)
+        except (KeyError, ValueError):
+            minutos = None
+        self.tg.enviar(self.admin, "🟢 La página de Minería volvió" + (f" (estuvo caída {minutos} min)" if minutos is not None else "")
+                       + ". Sigo con los pedidos que estaban en espera.")
+
+    def reintentar_pendientes(self):
+        """Cada corrida vuelve a probar los pedidos que esperan a la página de Minería. Si sigue caída,
+        para en el primero (probar los demás solo gasta tiempo). Pasadas REINTENTO_HORAS, o al otro día,
+        se rinde y se lo dice a los dos."""
+        ahora = datetime.now(G.ART)
+        for p in sorted((x for x in self.estado.d["pedidos"].values() if x["estado"] == "reintentar"),
+                        key=lambda x: x["creado"]):
+            try:
+                desde = datetime.fromisoformat(p.get("reintentar_desde") or p["creado"])
+            except ValueError:
+                desde = ahora
+            if ahora - desde > timedelta(hours=self.REINTENTO_HORAS) or desde.date() != ahora.date():
+                p["estado"] = "consultar_admin"
+                self.estado.guardar()
+                self.tg.enviar(self.admin, f"⏰ La página de Minería siguió caída {self.REINTENTO_HORAS} horas: dejé de "
+                               f"reintentar el pedido de {p['nombre']} ({p['texto']!r}). Probá cuando vuelva o hacela "
+                               "a mano.", botones=[[("🔁 Reintentar", f"emitir:{p['clave']}"),
+                                                    ("❌ Cancelar", f"cancelar:{p['clave']}")]])
+                self._avisar_al_chofer(p, "La página de Minería sigue caída desde hace horas. Dejé de intentar "
+                                       "solo; ya le avisé a Marcelo para que la cargue cuando vuelva.")
+                continue
+            chofer = chofer_por_dni(self.flota, p["dni"])
+            if not chofer:
+                p["estado"] = "consultar_admin"
+                self.tg.enviar(self.admin, f"No encuentro al chofer del pedido en espera de {p['nombre']}: va a mano.")
+                continue
+            self._emitir(p, chofer, aprobado=p.get("aprobado", False))
+            if p["estado"] == "reintentar":
+                break  # sigue caída: los demás esperan a la próxima corrida
+        self.estado.guardar()
 
     # ---------- mensajes ----------
 
@@ -567,7 +638,8 @@ class Bot:
         if cmd == "/resumen":
             return self._resumen_interactivo(uid, chat, arg)
         if cmd == "/estado":
-            abiertos = [p for p in self.estado.d["pedidos"].values() if p["estado"] in ESPERANDO + ("cantera",)]
+            abiertos = [p for p in self.estado.d["pedidos"].values()
+                        if p["estado"] in ESPERANDO + ("cantera", "reintentar")]
             canteras = ", ".join(f"{v['razon_social']} ({formatear_cuit(v['cuit'])})"
                                  for v in self.estado.d["canteras"].values()) or "ninguna"
             lineas = [f"Modo: {'ENSAYO (edita una guía diferida)' if self.ensayo else 'EMITE' if self.emitir else 'PRUEBA (no guarda guías)'}"
@@ -1558,7 +1630,7 @@ class Bot:
             if uid != self.admin:
                 return self.tg.responder_boton(q["id"], "Solo Marcelo puede decidir esto.")
             listo()
-            if p["estado"] != "consultar_admin":
+            if p["estado"] not in ("consultar_admin", "reintentar"):
                 return
             if accion == "emitir":
                 return self._emitir(p, chofer, aprobado=True)
@@ -1976,11 +2048,15 @@ class Bot:
             guias = self.sistema.guias()
             cargas, camiones = self.sistema.cargas(), self.sistema.camiones()
         except ErrorSistema as e:
-            p["estado"] = "consultar_admin"
+            if e.caido:
+                return self._esperar_mineria(p, e, aprobado)
+            p["estado"], p["motivo"] = "consultar_admin", str(e)[:500]
             self.tg.enviar(self.admin, f"❌ Error con el sistema de guías: {e}\nEl pedido de {p['nombre']} queda pendiente.",
                            botones=[[("🔁 Reintentar", f"emitir:{p['clave']}"), ("❌ Cancelar", f"cancelar:{p['clave']}")]])
-            self._avisar_al_chofer(p, "El sistema de guías no responde. Marcelo lo está viendo, te aviso.")
+            self._avisar_al_chofer(p, "No pude entrar al sistema de guías (no es por tu pedido). Ya le avisé a "
+                                   "Marcelo; te escribo cuando salga.")
             return
+        self._mineria_volvio()
 
         base, g_origen, g_destino = G.buscar_plantillas(guias, self.flota, c, origen, p["destino"])
         if not base or not g_origen:
@@ -2056,7 +2132,8 @@ class Bot:
             self.tg.enviar(self.admin, f"❌ El sistema rechazó la guía de {p['nombre']} (no se creó): {e}" if rechazada
                            else f"❌ Falló al guardar la guía de {p['nombre']}: {e}\n"
                            "Fijate en el sistema si se creó igual; no la reintento.")
-            return self.tg.enviar(p["chat"], "Hubo un problema con el sistema. Marcelo lo revisa.", p["msg"])
+            return self.tg.enviar(p["chat"], "Hubo un problema con la página de Minería al guardar tu guía. "
+                                  "Ya le avisé a Marcelo; no la pidas de nuevo todavía.", p["msg"])
         p["estado"], p["guia_id"] = "emitida", guia_id
         self.estado.sumar_emitida()
         self.estado.guardar()

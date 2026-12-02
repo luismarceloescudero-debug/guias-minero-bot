@@ -95,7 +95,7 @@ class FakeSistema:
 
     def login(self):
         if getattr(self, "falla_login", False):
-            raise ErrorSistema("login: HTTP 503")
+            raise ErrorSistema("login: HTTP 503", caido=getattr(self, "caido", False))
         return {"_id": "u1", "estado": 1}
 
     def guias(self, n=200):
@@ -1093,7 +1093,9 @@ class TestAvisarAlChofer(unittest.TestCase):
         self.alta()
         self.sis.falla_login = True
         self.pedir(CHOFER, "guia a tunuyan TR21 BA15")
-        self.assertIn("no responde", self.tg.a(CHOFER)[-1]["texto"])
+        t = self.tg.a(CHOFER)[-1]["texto"]
+        self.assertIn("Ya le avisé a Marcelo", t)
+        self.assertNotIn("lo está viendo", t)  # no prometer lo que nadie está haciendo
         self.assertTrue(any("Error con el sistema" in m["texto"] for m in self.tg.a(ADMIN)))
 
     def test_al_admin_no_se_le_avisa_dos_veces(self):
@@ -1247,47 +1249,6 @@ class TestResumenYDespertador(unittest.TestCase):
         self.assertIn("Cierre del", t)
         self.assertIn("Chofer Colgado", t)
         self.assertNotIn("Resumen del", t)   # hoy no paso nada: solo el cierre de ayer
-
-    def test_la_primera_corrida_solo_anota_la_hora(self):
-        self.assertFalse(self.bot.revisar_despertador())
-        self.assertTrue(self.estado.d["ultima_corrida"])
-        self.assertEqual(self.tg.a(ADMIN), [])
-
-    def test_avisa_el_hueco_largo_en_horario_de_trabajo(self):
-        ahora = datetime.now(G.ART).replace(hour=10, minute=30, second=0, microsecond=0)
-        if ahora.weekday() == 6:
-            ahora -= timedelta(days=1)
-        self.estado.d["ultima_corrida"] = (ahora - timedelta(minutes=40)).isoformat(timespec="seconds")
-
-        class Reloj(datetime):
-            @classmethod
-            def now(cls, tz=None):
-                return ahora
-        import bot.flujo as F
-        real = F.datetime
-        F.datetime = Reloj
-        try:
-            self.assertTrue(self.bot.revisar_despertador())
-        finally:
-            F.datetime = real
-        self.assertIn("40 minutos sin correr", self.tg.a(ADMIN)[-1]["texto"])
-
-    def test_el_hueco_de_la_noche_no_es_un_problema(self):
-        ahora = datetime.now(G.ART).replace(hour=7, minute=5, second=0, microsecond=0)
-        self.estado.d["ultima_corrida"] = (ahora - timedelta(hours=12)).isoformat(timespec="seconds")
-
-        class Reloj(datetime):
-            @classmethod
-            def now(cls, tz=None):
-                return ahora
-        import bot.flujo as F
-        real = F.datetime
-        F.datetime = Reloj
-        try:
-            self.assertFalse(self.bot.revisar_despertador())
-        finally:
-            F.datetime = real
-        self.assertEqual(self.tg.a(ADMIN), [])
 
     def test_resumen_interactivo_sin_actividad(self):
         """/resumen sin pedidos devuelve mensaje de que no hubo actividad."""
