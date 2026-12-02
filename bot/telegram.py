@@ -8,8 +8,22 @@ import uuid
 
 
 class Telegram:
-    def __init__(self, token):
+    def __init__(self, token, cola=None):
         self._base = f"https://api.telegram.org/bot{token}/"
+        # (url, clave) del Worker de Cloudflare: con el webhook puesto, Telegram le manda los mensajes al
+        # Worker al instante y el bot los lee de su cola (GET /cola), que funciona igual que getUpdates.
+        self.cola = cola
+
+    def _de_la_cola(self, offset, espera):
+        url, clave = self.cola
+        req = urllib.request.Request(f"{url.rstrip('/')}/cola?offset={offset}&espera={espera}",
+                                     headers={"Authorization": f"Bearer {clave}",
+                                              "User-Agent": "guias-minero-bot"})
+        try:
+            with urllib.request.urlopen(req, timeout=espera + 15) as r:
+                return json.loads(r.read())["result"]
+        except urllib.error.HTTPError as e:  # la clave no va en el error
+            raise RuntimeError(f"Cola del Worker: HTTP {e.code} {e.read()[:200]!r}") from None
 
     def _llamar(self, metodo, espera_http=30, **datos):
         req = urllib.request.Request(
@@ -29,6 +43,8 @@ class Telegram:
         (Connection reset, timeout), reintenta en vez de tumbar la corrida (visto el 10/11)."""
         for intento in range(1, intentos + 1):
             try:
+                if self.cola:
+                    return self._de_la_cola(offset, espera)
                 return self._llamar("getUpdates", espera_http=espera + 15, offset=offset, timeout=espera,
                                     allowed_updates=["message", "callback_query"])
             except (urllib.error.URLError, OSError):
@@ -121,8 +137,9 @@ class Telegram:
                             reply_to_message_id=responder_a, allow_sending_without_reply=True)
 
     def responder_boton(self, callback_id, texto=None):
-        """Solo apaga el relojito del botón. Telegram lo acepta unos segundos después del toque; como el bot
-        lee cada 15 min, casi siempre está vencido. Eso no puede frenar lo que el botón tiene que hacer."""
+        """Solo apaga el relojito del botón. Telegram lo acepta unos segundos después del toque y una sola
+        vez: con el webhook ya lo contestó el Worker ("⏳ Recibido"). Eso no puede frenar lo que el botón
+        tiene que hacer."""
         try:
             return self._llamar("answerCallbackQuery", callback_query_id=callback_id, text=texto)
         except RuntimeError:
@@ -134,3 +151,10 @@ class Telegram:
                          reply_markup={"inline_keyboard": []})
         except RuntimeError:
             pass  # el mensaje ya no tiene botones
+
+    def poner_botones(self, chat_id, message_id, markup):
+        """Devuelve los botones originales que el Worker había cambiado por "⏳ En proceso"."""
+        try:
+            self._llamar("editMessageReplyMarkup", chat_id=chat_id, message_id=message_id, reply_markup=markup)
+        except RuntimeError:
+            pass

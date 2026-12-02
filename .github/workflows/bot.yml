@@ -48,6 +48,8 @@ jobs:
         if: ${{ !inputs.solo_red }}
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          COLA_URL: ${{ secrets.COLA_URL }}      # Worker de Cloudflare: los mensajes llegan por su cola (webhook)
+          COLA_CLAVE: ${{ secrets.COLA_CLAVE }}  # sin las dos, el bot lee Telegram directo como antes
           ADMIN_CHAT_ID: ${{ secrets.ADMIN_CHAT_ID }}
           GUIAS_EMAIL: ${{ secrets.GUIAS_EMAIL }}
           GUIAS_PASSWORD: ${{ secrets.GUIAS_PASSWORD }}

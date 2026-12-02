@@ -56,7 +56,10 @@ def main(args):
         return
 
     estado = Estado(os.environ.get("ESTADO_PATH") or RAIZ / "estado" / "estado.json")
-    tg = Telegram(requerida("TELEGRAM_TOKEN"))
+    # COLA_URL + COLA_CLAVE: los mensajes llegan por el webhook al Worker de Cloudflare y se leen de su cola.
+    # Sin ellas, el bot lee Telegram directo (getUpdates), como antes.
+    cola = (os.environ.get("COLA_URL", "").strip(), os.environ.get("COLA_CLAVE", "").strip())
+    tg = Telegram(requerida("TELEGRAM_TOKEN"), cola=cola if all(cola) else None)
     gh_token, repo = os.environ.get("GH_TOKEN", "").strip(), os.environ.get("GITHUB_REPOSITORY", "").strip()
     github = GitHub(gh_token, repo) if gh_token and repo else None  # para /mejora
     bot = Bot(tg, Sistema(requerida("GUIAS_EMAIL"), requerida("GUIAS_PASSWORD")), cargar_flota(), estado,

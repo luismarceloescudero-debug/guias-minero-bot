@@ -21,6 +21,25 @@ al instante, sin otra espera. GitHub lo corre además una vez por hora como resp
 confiable). Mientras el bot corre, el despertador no mira Telegram (le cortaría la escucha con un HTTP 409). El estado (choferes,
 canteras, grupos, pedidos) se guarda en la rama `estado`. `arrancar-pc.ps1` queda como alternativa.
 
+### Aviso al instante (webhook)
+
+Antes, el chofer tocaba un botón y durante 30 a 90 segundos no pasaba nada visible: tocaba una y otra vez.
+Ahora Telegram le manda cada mensaje **al instante** al Worker de Cloudflare (webhook), que:
+
+- si es un **botón**: muestra el cartelito *"⏳ Recibido. Lo estoy procesando, aguardá unos segundos…"* y
+  cambia los botones por uno solo, **"⏳ En proceso… aguardá"** (tocarlo solo repite que aguarde). Lo hace
+  solo en privado o si el mensaje del bot responde a quien tocó; en un grupo, el botón de otro no se toca.
+  Si después el bot no resuelve ese botón (no era para esa persona, el pedido ya no existe), le devuelve
+  los botones originales;
+- si es un **mensaje en privado**: muestra *"escribiendo…"*;
+- lo guarda en una **cola** (base D1 `guias-cola`) y arranca el bot en el momento, sin esperar la vuelta
+  de 15 segundos. El bot lee la cola (`GET /cola?offset=N`, igual que `getUpdates`) si tiene los secretos
+  `COLA_URL` y `COLA_CLAVE`; sin ellos lee Telegram directo, como antes.
+
+**Volver atrás** (si el Worker falla): `POST /webhook?poner=0` con `Authorization: Bearer <COLA_CLAVE>`
+(saca el webhook; los mensajes que esperaban no se pierden) y borrar el secreto `COLA_URL` en GitHub
+(*Settings → Secrets and variables → Actions*). **Volver a poner:** `POST /webhook` con la misma clave.
+
 ### Instalar el despertador (una vez)
 
 1. Cuenta gratis en Cloudflare: <https://dash.cloudflare.com/sign-up>.
@@ -35,6 +54,11 @@ canteras, grupos, pedidos) se guarda en la rama `estado`. `arrancar-pc.ps1` qued
    npx wrangler@4.150.0 secret put GITHUB_TOKEN
    ```
    `secret put` pide el valor sin mostrarlo (el token de BotFather y el de GitHub del paso 2).
+   Para el aviso al instante, además: `npx wrangler d1 create guias-cola` (el id va en `wrangler.toml`),
+   `npx wrangler d1 execute guias-cola --remote --file cola.sql`, una clave al azar como secreto
+   `COLA_CLAVE` (cargala con `wrangler secret bulk` desde un JSON: por tubería PowerShell le agrega un
+   salto de línea y después no coincide) y en GitHub los secretos `COLA_URL` (la URL del Worker) y
+   `COLA_CLAVE`. Por último `POST /webhook` con `Authorization: Bearer <COLA_CLAVE>`.
 4. Abrí `https://guias-minero-despertador.<tu-subdominio>.workers.dev/`: muestra qué haría ahora
    (`nada`, `arrancado`, `esperar` o `error` con el motivo).
 

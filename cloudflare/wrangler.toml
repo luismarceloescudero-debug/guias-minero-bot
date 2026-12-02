@@ -6,5 +6,11 @@ compatibility_date = "2025-06-01"
 [triggers]
 crons = ["* * * * *"]
 
+# Cola de mensajes del webhook de Telegram (tablas en cola.sql)
+[[d1_databases]]
+binding = "COLA"
+database_name = "guias-cola"
+database_id = "c70011a1-0198-4b83-b112-f5321683b9bd"
+
 [vars]
 REPO = "luismarceloescudero-debug/guias-minero-bot"
