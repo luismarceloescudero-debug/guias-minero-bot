@@ -62,6 +62,9 @@ class FakeTG:
     def quitar_botones(self, *a, **k):
         pass
 
+    def poner_botones(self, chat_id, message_id, markup):
+        self.puestos = getattr(self, "puestos", []) + [(chat_id, message_id, markup)]
+
     def a(self, chat):
         return [m for m in self.enviados if m["chat"] == chat]
 

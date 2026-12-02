@@ -15,6 +15,7 @@ from .sistema import ErrorSistema
 
 EN_CHARLA = ("confirmar", "esperando_conjunto", "esperando_destino", "esperando_chofer", "esperando_depto")  # esperando al que pidió
 ESPERANDO = EN_CHARLA + ("consultar_admin",)
+ESPERA_BOTON = "⏳ En proceso… aguardá"  # el botón que pone el Worker al tocar otro (igual en worker.js)
 AYUDA_ALTA = ("Para darte de alta:\n"
               "• Chofer: /alta y tu DNI o CUIL, ej: /alta 12345678\n"
               "• Cantera o ripiera: /alta, el CUIT y la razón social, ej: /alta 30-12345678-9 ARIDOS EJEMPLO S.A.")
@@ -1509,11 +1510,25 @@ class Bot:
     # ---------- botones ----------
 
     def _boton(self, q):
+        """El Worker de Cloudflare, al instante del toque, cambia los botones por "⏳ En proceso… aguardá"
+        (solo en privado o si el mensaje responde a quien tocó: la misma regla que `atender` en
+        cloudflare/worker.js). Si acá el botón no se resuelve (no era para esa persona, el pedido ya no
+        existe…), se devuelven los botones originales para que no quede un "⏳" para siempre."""
+        self._boton_resuelto = False
+        self._boton_atender(q)
+        msg = q.get("message") or {}
+        tapado = msg and (msg.get("chat", {}).get("type") == "private"
+                          or (msg.get("reply_to_message") or {}).get("from", {}).get("id") == q["from"]["id"])
+        if tapado and not self._boton_resuelto and q.get("data") != "espera" and msg.get("reply_markup"):
+            self.tg.poner_botones(msg["chat"]["id"], msg["message_id"], msg["reply_markup"])
+
+    def _boton_atender(self, q):
         uid, datos = q["from"]["id"], q.get("data", "")
         accion, _, clave = datos.partition(":")
         msg = q.get("message") or {}
 
         def listo(texto=None):
+            self._boton_resuelto = True
             self.tg.responder_boton(q["id"], texto)
             if msg:
                 self.tg.quitar_botones(msg["chat"]["id"], msg["message_id"])
