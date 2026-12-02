@@ -13,9 +13,12 @@ Diseño completo: [docs/diseno.md](docs/diseno.md) · Mapa del código: [docs/ma
 ## Dónde corre
 
 En **GitHub Actions** (la nube de GitHub): no depende de ninguna PC prendida. Lo arranca el
-**despertador de Cloudflare** (`cloudflare/`): cada minuto mira si hay mensajes nuevos en Telegram y, si
-hay y el bot no está corriendo, arranca el workflow `bot`. El bot contesta en 1–2 minutos. GitHub lo
-corre además una vez por hora como respaldo (su cron solo no es confiable). El estado (choferes,
+**despertador de Cloudflare** (`cloudflare/`): mira cada 15 segundos (4 veces por minuto) si hay mensajes
+nuevos en Telegram y, si hay y el bot no está corriendo, arranca el workflow `bot`. La primera respuesta
+tarda unos 30 a 45 segundos (lo que tarda GitHub en arrancar). Después de contestar, la corrida **sigue
+escuchando** 75 segundos más (hasta 200 en total): el "Sí, es así" del chofer o su respuesta se atienden
+al instante, sin otra espera. GitHub lo corre además una vez por hora como respaldo (su cron solo no es
+confiable). Mientras el bot corre, el despertador no mira Telegram (le cortaría la escucha con un HTTP 409). El estado (choferes,
 canteras, grupos, pedidos) se guarda en la rama `estado`. `arrancar-pc.ps1` queda como alternativa.
 
 ### Instalar el despertador (una vez)
@@ -208,8 +211,8 @@ Iniciar en el bot nuevo.
 
 - **Al chofer, si su guía se traba.** Antes, cuando el sistema de minería no respondía o la corrida se
   cortaba mientras se guardaba, el aviso te llegaba solo a vos y el chofer seguía esperando en la cantera.
-  Ahora también se le avisa a él: *"El sistema de guías no responde. Marcelo lo está viendo, te aviso"*,
-  *"Tu guía quedó a medias… no la pidas de nuevo todavía"* y, si un pedido queda sin terminar de un día
+  Ahora también se le avisa a él, siempre con la verdad (nunca "Marcelo lo está viendo" si nadie lo está
+  viendo: *"Ya le avisé a Marcelo"*), *"Tu guía quedó a medias… no la pidas de nuevo todavía"* y, si un pedido queda sin terminar de un día
   para el otro, *"lo cerré, pedila de nuevo"*. Si el aviso no sale, no frena nada: queda en el log.
 - **Resumen del día**, de las 19 en adelante, una sola vez: guías emitidas (con chofer, destino y hora),
   las que quedaron sin salir con el motivo, las que esperan respuesta y si la emisión está en pausa. Los
@@ -218,10 +221,20 @@ Iniciar en el bot nuevo.
   entraban en ningún resumen. El cierre sale solo si ese día vale la pena volver a contarlo: entró algo
   **después** de las 19 (no lo vio nadie) o quedó algo sin cerrar. Si ayer terminó tranquilo y temprano,
   no se repite.
-- **Si el bot estuvo mucho sin correr.** El despertador de Cloudflare lo arranca cada minuto; si entre dos
-  corridas pasan más de 25 minutos en horario de trabajo (lunes a sábado, 7 a 20), te avisa cuántos
-  minutos estuvo caído. El que lo nota es el cron de respaldo de GitHub, que corre una vez por hora. Los
-  huecos de la noche y los domingos no cuentan.
+- **Si un mensaje esperó mucho.** El despertador arranca el bot a los segundos de llegar un mensaje. Si un
+  mensaje esperó 10 minutos o más en horario de trabajo (lunes a sábado, 7 a 20), te avisa (una vez por
+  hora como mucho): el despertador falló y lo agarró el cron de respaldo de GitHub. Antes se medía el
+  hueco entre dos corridas, y eso daba **falsa alarma** ("Estuve 113 minutos sin correr", 01/12): sin
+  pedidos el bot no corre, y está bien.
+- **Página de Minería caída** (`transporteminero.mendoza.gov.ar` responde 5xx, no contesta o tarda
+  demasiado). No es culpa del pedido ni del bot. Cada consulta se reintenta 2 veces en la misma corrida
+  (a los 3 y 8 segundos); crear la guía **nunca** se reintenta (podría duplicarse). Si sigue caída, el
+  pedido queda en `reintentar`: el chofer recibe *"La página de Minería no anda… te mando la guía apenas
+  salga. No hace falta que la pidas de nuevo"*, a vos te llega un solo aviso (con 🔁 Probar ahora y ❌
+  Cancelar) y el error se muestra legible (el título de la página, no el HTML). El workflow marca el paso
+  "Quedan guias para reintentar" y el despertador vuelve a arrancar el bot cada ~3 minutos. Cuando sale,
+  te avisa "🟢 La página de Minería volvió (estuvo caída N min)". A las 3 horas (o al otro día) deja de
+  intentar y se lo dice a los dos. Otros errores (clave mal, 401) no se reintentan: van a vos.
 
 ## Cambiar el origen y el destino desde el chat
 
