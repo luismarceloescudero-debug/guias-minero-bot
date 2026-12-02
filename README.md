@@ -376,7 +376,8 @@ Revisión del 06/11/2026. Lo que está puesto:
 - **Nada de contar quién es chofer**: `/alta` con un DNI que no está en la lista contesta exactamente lo
   mismo que con uno que sí. Si no, probando DNIs se averigua quiénes trabajan en Hormiserv.
 - **Topes por persona y por día**: 5 avisos de alta fallida y 10 `/mejora` (que abre un issue en GitHub).
-  Las guías no tienen tope diario.
+  Las guías no tienen tope diario: cuando sale la número 16 del día, a Marcelo le llega un solo aviso
+  (📊) y el resumen diario lo marca. No frena ninguna guía.
 - **Entrada**: todo lo que escribe el chofer se lee con expresiones regulares acotadas (internos,
   patentes, DNI, CUIT con dígito verificador). El ID de guía de `/pdf` tiene que ser 24 dígitos hexa.
   No hay base de datos ni HTML: no hay lugar para inyección de SQL ni XSS.

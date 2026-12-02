@@ -323,6 +323,26 @@ class TestFlujo(unittest.TestCase):
         self.assertEqual(g["nombreApellido"], "CHOFER EJEMPLO UNO COMPLETO")  # nombre completo de guías previas
         self.assertIn("guiadownload/nuevo123", self.tg.a(CHOFER)[-1]["texto"])
 
+    def test_sin_tope_diario_la_guia_16_sale_y_avisa_una_sola_vez(self):
+        # 02/12/2026: Marcelo pidió sacar el tope de 15 guías por día; "con un aviso basta".
+        from bot.flujo import hoy_art
+        self.estado.d["emitidas"] = {"fecha": hoy_art(), "n": 15}
+        self.alta("90000003")
+        self.pedir(CHOFER, "guia a san martin TR21 BA15")
+        self.assertEqual(len(self.sis.creadas), 1)  # sale igual, sin preguntar
+        avisos = [m for m in self.tg.a(ADMIN) if m["texto"].startswith("📊")]
+        self.assertEqual(len(avisos), 1)
+        self.assertIn("16", avisos[0]["texto"])
+        self.assertIn("no hay tope", avisos[0]["texto"])
+
+    def test_la_guia_17_ya_no_vuelve_a_avisar(self):
+        from bot.flujo import hoy_art
+        self.estado.d["emitidas"] = {"fecha": hoy_art(), "n": 16}
+        self.alta("90000003")
+        self.pedir(CHOFER, "guia a san martin TR21 BA15")
+        self.assertEqual(len(self.sis.creadas), 1)
+        self.assertEqual([m for m in self.tg.a(ADMIN) if m["texto"].startswith("📊")], [])
+
     def test_conjunto_explicito_emite_directo(self):
         self.alta("90000003")
         self.pedir(CHOFER, "guia a san martin TR21 BA15")
