@@ -2151,6 +2151,9 @@ class Bot:
         p["estado"], p["guia_id"] = "emitida", guia_id
         self.estado.sumar_emitida()
         self.estado.guardar()
+        if self.estado.emitidas_hoy() == GUIAS_DIA_ESTADISTICA + 1:  # una sola vez por día; no frena nada
+            self.tg.enviar(self.admin, f"📊 Hoy ya van {GUIAS_DIA_ESTADISTICA + 1} guías emitidas. Es solo un aviso: "
+                           "no hay tope, siguen saliendo.")
         self._avisar_a_la_app(p, g, c, guia_id, origen)
         link = self.sistema.link(guia_id)
         mapas = "\n".join(f"📍 {que}: {m}" for que, m in (("Origen", self._mapa(origen)),
