@@ -68,6 +68,12 @@ jobs:
             python3 -m bot
           fi
 
+      # El despertador de Cloudflare mira si este paso corrió: si quedaron pedidos esperando a que vuelva la
+      # página de Minería, arranca el bot otra vez a los pocos minutos para reintentarlos (no renombrar el paso).
+      - name: Quedan guias para reintentar
+        if: ${{ !inputs.solo_red && hashFiles('estado/reintentar') != '' }}
+        run: echo "Hay pedidos esperando a la pagina de Mineria; el despertador vuelve a arrancar el bot."
+
       - name: Guardar estado
         if: ${{ always() && !inputs.solo_red && hashFiles('estado/estado.json') != '' }}
         env:

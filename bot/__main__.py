@@ -23,6 +23,12 @@ from .telegram import Telegram
 
 RAIZ = Path(__file__).resolve().parent.parent
 
+# Después de contestar, la corrida sigue escuchando a Telegram un rato: así el "Sí, es así" del chofer o la
+# respuesta a una pregunta se atienden al instante, sin esperar que el despertador arranque otra corrida
+# (eso tarda 30 a 90 segundos cada vez). Sin ningún mensaje en la corrida, termina enseguida.
+SEGUIR_ESCUCHANDO = 75   # segundos de silencio antes de terminar
+TOPE_CORRIDA = 200       # segundos como máximo escuchando (el workflow corta a los 5 minutos)
+
 
 def cargar_env(ruta=RAIZ / ".env"):
     if not ruta.exists():
@@ -68,14 +74,24 @@ def main(args):
         print(f"PDF de la guía {gid} enviado al admin: {doc.get('file_name')} ({doc.get('file_size')} bytes)")
         return
     bot.revisar_colgados()
-    bot.revisar_despertador()  # avisa si estuvo mucho sin correr (despertador de Cloudflare caído)
+    bot.reintentar_pendientes()  # pedidos que esperan a que vuelva la página de Minería
     bot.resumen_diario()       # una vez por día, de las 19 en adelante
     borrados = estado.podar()  # el estado entero se empuja a la rama `estado` en cada corrida
     if borrados:
         print(f"Pedidos viejos borrados del estado: {borrados}", file=sys.stderr)
     continuo = "--continuo" in args
+    inicio = ultimo = time.monotonic()
+    hubo = False
     while True:
-        updates = tg.novedades(estado.d["offset"], espera=50 if continuo else 0)
+        try:
+            updates = tg.novedades(estado.d["offset"], espera=50 if continuo else (20 if hubo else 0))
+        except RuntimeError as e:  # HTTP 409: otro getUpdates al mismo tiempo; lo que quede lo toma la próxima
+            if "HTTP 409" not in str(e) or not hubo:
+                raise
+            print(f"Telegram cortó la escucha: {e}", file=sys.stderr)
+            break
+        if updates and not hubo:
+            bot.medir_demora(updates)  # si el primer mensaje esperó mucho, el despertador falló
         for u in updates:
             # El offset avanza antes de procesar: si algo falla, el mensaje no se reprocesa en bucle.
             estado.d["offset"] = u["update_id"] + 1
@@ -89,11 +105,29 @@ def main(args):
                 except Exception:  # noqa: BLE001
                     pass
             estado.guardar()
-        if not updates and not continuo:
-            break
+        if updates:
+            hubo, ultimo = True, time.monotonic()
+        if not continuo:
+            ahora = time.monotonic()
+            if not hubo or ahora - ultimo >= SEGUIR_ESCUCHANDO or ahora - inicio >= TOPE_CORRIDA:
+                break
+            continue
         if not updates:
             time.sleep(1)
-    # Pedir novedades con el offset nuevo ya le confirmó a Telegram lo procesado.
+    # Pedir novedades con el offset nuevo le confirma a Telegram lo procesado (si se cortó por el tope, falta).
+    if hubo and not continuo:
+        try:
+            tg.novedades(estado.d["offset"], espera=0)
+        except Exception as e:  # noqa: BLE001 - si no se confirma, la próxima corrida lo hace
+            print(f"No pude confirmar lo leído: {e}", file=sys.stderr)
+    # Señal para el despertador de Cloudflare: si quedan pedidos esperando a la página de Minería, el
+    # workflow marca el paso "Quedan guias para reintentar" y el Worker vuelve a arrancar el bot en minutos.
+    marca = Path(estado.ruta).parent / "reintentar"
+    if bot.hay_reintentos():
+        marca.parent.mkdir(parents=True, exist_ok=True)
+        marca.write_text("1", encoding="utf-8")
+    elif marca.exists():
+        marca.unlink()
 
 
 if __name__ == "__main__":
