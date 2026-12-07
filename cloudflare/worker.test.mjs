@@ -19,6 +19,7 @@ class D1Falsa {
         if (sql.startsWith("INSERT OR IGNORE INTO cola")) { if (!db.filas.has(a[0])) db.filas.set(a[0], a[1]); }
         else if (sql.startsWith("DELETE FROM cola")) { for (const id of [...db.filas.keys()]) if (id < a[0]) db.filas.delete(id); }
         else if (sql.startsWith("INSERT OR REPLACE INTO marca")) db.marca = a[0];
+        else if (sql.startsWith("INSERT OR REPLACE INTO estado")) db.estado = a[0];
         else throw new Error(`SQL inesperado ${sql}`);
         return { success: true };
       },
@@ -30,6 +31,7 @@ class D1Falsa {
       async first() {
         if (sql.startsWith("SELECT COUNT(*)")) return { n: db.filas.size };
         if (sql.startsWith("SELECT valor FROM marca")) return db.marca ? { valor: db.marca } : null;
+        if (sql.startsWith("SELECT json FROM estado")) return db.estado ? { json: db.estado } : null;
         throw new Error(`SQL inesperado ${sql}`);
       },
     });
@@ -259,4 +261,20 @@ test("cola vacía con espera: espera y devuelve vacío", async () => {
                                envCon(new D1Falsa()), ctx(), fetch, async () => { dormidas++; });
   assert.deepEqual((await r.json()).result, []);
   assert.ok(dormidas >= 1);
+});
+
+test("estado: pide clave, rechaza uno roto y devuelve el que se guardó", async () => {
+  const env = envCon(new D1Falsa());
+  const con = (m, cuerpo, clave = "secreta") => worker.fetch(
+    pedir("/estado", { method: m, body: cuerpo, headers: { Authorization: `Bearer ${clave}` } }), env, ctx());
+  assert.equal((await con("GET", undefined, "otra")).status, 403);
+  assert.equal((await con("PUT", "{}", "otra")).status, 403);
+  assert.equal((await con("GET")).status, 404, "sin estado todavía");
+  assert.equal((await con("PUT", "no es json")).status, 400);
+  assert.equal((await con("PUT", "{}")).status, 400, "un estado vacío no pisa el bueno");
+  const bueno = JSON.stringify({ offset: 5, choferes: { 1: "123" }, pedidos: {} });
+  assert.equal((await con("PUT", bueno)).status, 200);
+  const r = await con("GET");
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), bueno);
 });

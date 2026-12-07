@@ -23,7 +23,7 @@ AYUDA_ALTA = ("Para darte de alta:\n"
 AYUDA_MEJORA = "¿Querés que el bot haga algo distinto? Mandá /mejora y contalo, ej: /mejora que me avise cuando sale la guía"
 AYUDA_MAPAS = "Las direcciones de las plantas, con link para abrirlas en el mapa: /direcciones"
 AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, ej. /prueba guía a Tunuyán TR32 Martinez, emite una guía REAL al instante) /resumen (con fecha: /resumen ayer, /resumen 25/11)\n"
-               "Propios: /flota · /chofer 33765886 SANTIAGO MUÑOZ · /conjunto TR18 Torres (chofer del tractor) · "
+               "Propios: /flota · /chofer 30123456 JUAN PEREZ · /conjunto TR18 Torres (chofer del tractor) · "
                "/batea BA23 AB123CD (te pregunto los ejes) · /baja BA14 · "
                "/tractor TR40 AB123CD 3 (ejes del tractor; y si querés, el chofer: /tractor TR40 AB123CD 3 Torres)\n"
                "/flota sola da los números; /flota tractores · /flota bateas · /flota choferes · /flota todo\n"
@@ -722,7 +722,7 @@ class Bot:
             dni = re.search(r"\b\d{1,2}\.?\d{3}\.?\d{3}\b", arg)
             nombre = " ".join(re.sub(r"[\d.]+", " ", arg).split()).upper()
             if not dni or len(nombre.split()) < 2:
-                return self.tg.enviar(chat, "Decime DNI y nombre y apellido, ej: /chofer 33765886 SANTIAGO MUÑOZ")
+                return self.tg.enviar(chat, "Decime DNI y nombre y apellido, ej: /chofer 30123456 JUAN PEREZ")
             cambio = {"op": "chofer", "dni": re.sub(r"\D", "", dni.group(0)), "nombre": nombre}
         else:  # /tractor TR40 AB123CD 6 [BA23] [chofer por nombre, apellido o DNI]
             sin_patentes = re.sub(r"[A-Z]{2}\d{3}[A-Z]{2}|[A-Z]{3}\d{3}", " ", sin_internos)

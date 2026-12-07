@@ -576,8 +576,8 @@ class TestFlujo(unittest.TestCase):
         # La respuesta es la misma que con un DNI conocido: no delata quién está en la lista.
         self.assertIn("Marcelo tiene que aprobar tu alta", self.tg.a(CHOFER)[-1]["texto"])
         self.assertIn("DNI 33111222", self.tg.a(ADMIN)[-1]["texto"])
-        self.bot.procesar(msg(ADMIN, "/chofer 33.111.222 Santiago Muñoz"))
-        self.assertIn({"nombre": "SANTIAGO MUÑOZ", "dni": "33111222"}, self.bot.flota["choferes"])
+        self.bot.procesar(msg(ADMIN, "/chofer 33.111.222 Juan Perez"))
+        self.assertIn({"nombre": "JUAN PEREZ", "dni": "33111222"}, self.bot.flota["choferes"])
         self.bot.procesar(msg(CHOFER, "/alta 33111222"))
         self.bot.procesar(boton(ADMIN, f"alta_ok:{CHOFER}"))
         self.assertEqual(self.estado.d["choferes"][str(CHOFER)], "33111222")
@@ -1025,17 +1025,17 @@ class TestComandosNuevos(unittest.TestCase):
         self.assertEqual(self.estado.d["flota_cambios"], [])
 
     def test_chofer_confirma_en_una_linea(self):
-        self.bot.procesar(msg(ADMIN, "/chofer 33.765.886 Santiago Muñoz"))
+        self.bot.procesar(msg(ADMIN, "/chofer 30.123.456 Juan Perez"))
         self.assertEqual(self.tg.a(ADMIN)[-1]["texto"],
-                         "✅ Chofer agregado: SANTIAGO MUÑOZ (DNI 33765886) y con el alta aprobada.\n"
+                         "✅ Chofer agregado: JUAN PEREZ (DNI 30123456) y con el alta aprobada.\n"
                          "Mandale su link con el botón o mostrale el QR que te mando abajo: lo toca o lo "
                          "escanea, aprieta «Iniciar» y queda adentro.")
         chat, url, titulo = self.tg.fotos[-1]  # y el QR de su link personal
         self.assertEqual(chat, ADMIN)
         self.assertIn("t.me%2Fguias_bot%3Fstart%3D", url)
-        self.assertIn("QR de Santiago Muñoz", titulo)
-        self.bot.procesar(msg(ADMIN, "/chofer 33765886 Santiago Muñoz Perez"))
-        self.assertIn("Chofer corregido: SANTIAGO MUÑOZ PEREZ", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertIn("QR de Juan Perez", titulo)
+        self.bot.procesar(msg(ADMIN, "/chofer 30123456 Juan Perez Gomez"))
+        self.assertIn("Chofer corregido: JUAN PEREZ GOMEZ", self.tg.a(ADMIN)[-1]["texto"])
         self.bot.procesar(msg(ADMIN, "/chofer 90000001 Chofer Ejemplo Uno"))
         self.assertIn("Chofer corregido", self.tg.a(ADMIN)[-1]["texto"])
 

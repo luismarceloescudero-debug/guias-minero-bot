@@ -18,7 +18,8 @@
 //
 // Secretos (wrangler secret put): TELEGRAM_TOKEN, GITHUB_TOKEN (fine-grained, solo este repo, Actions
 // lectura y escritura), COLA_CLAVE (la misma va al webhook de Telegram y al secreto COLA_CLAVE de GitHub).
-// Variable: REPO. Base D1: COLA (wrangler.toml; tablas en cola.sql).
+// Variable: REPO. Base D1: COLA (wrangler.toml; tablas en cola.sql). También guarda el estado del bot
+// (GET/PUT /estado, con COLA_CLAVE).
 
 export const VUELTAS = 4;              // miradas por minuto del cron
 export const ENTRE_VUELTAS_MS = 15000; // cada 15 segundos
@@ -43,6 +44,7 @@ export default {
     if (url.pathname === "/telegram" && request.method === "POST") return webhook(request, env, ctx, http);
     if (url.pathname === "/cola" && request.method === "GET") return cola(request, url, env, dormir);
     if (url.pathname === "/webhook" && request.method === "POST") return enchufar(request, url, env, http);
+    if (url.pathname === "/estado" && (request.method === "GET" || request.method === "PUT")) return estado(request, env);
     // GET / → solo mira, para chequear que el Worker está vivo. NO arranca nada: la URL es pública.
     if (url.pathname === "/" && request.method === "GET") return Response.json(await revisar(env, http, false));
     return new Response("No existe", { status: 404 });
@@ -145,6 +147,31 @@ async function cola(request, url, env, dormir) {
     }
     await dormir(1000);
   }
+}
+
+// ---------- el estado del bot (choferes, canteras, pedidos) ----------
+// Vive acá y no en el repo: el repo es público (Actions gratis) y el estado tiene DNI y nombres.
+// GET devuelve el JSON tal cual; PUT lo reemplaza. Un PUT que no es un estado válido se rechaza, para que
+// una corrida rota nunca pise el estado bueno con uno vacío.
+
+async function estado(request, env) {
+  if (!env.COLA_CLAVE || request.headers.get("Authorization") !== `Bearer ${env.COLA_CLAVE}`) {
+    return new Response("No", { status: 403 });
+  }
+  if (request.method === "GET") {
+    const f = await env.COLA.prepare("SELECT json FROM estado WHERE clave = 'bot'").first();
+    if (!f) return new Response("Sin estado", { status: 404 });
+    return new Response(f.json, { headers: { "Content-Type": "application/json; charset=utf-8" } });
+  }
+  const texto = await request.text();
+  let d;
+  try { d = JSON.parse(texto); } catch { return new Response("JSON inválido", { status: 400 }); }
+  if (!d || typeof d !== "object" || !Number.isInteger(d.offset) || typeof d.choferes !== "object") {
+    return new Response("No parece el estado del bot", { status: 400 });
+  }
+  await env.COLA.prepare("INSERT OR REPLACE INTO estado (clave, json, actualizado) VALUES ('bot', ?, ?)")
+    .bind(texto, Date.now()).run();
+  return Response.json({ ok: true, bytes: texto.length });
 }
 
 // ---------- el cron (respaldo) ----------

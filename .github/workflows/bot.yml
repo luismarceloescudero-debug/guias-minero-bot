@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read   # el estado ya no se empuja a la rama `estado`: vive en el Worker
   issues: write  # /mejora anota cada pedido de cambio como issue
 
 jobs:
@@ -36,13 +36,18 @@ jobs:
         if: ${{ inputs.solo_red }}
         run: python3 -m bot --red
 
+      # El estado (choferes, canteras, pedidos) vive en el Worker de Cloudflare, no en el repo (que es
+      # público). Si no se puede traer, la corrida se corta: nunca se arranca con un estado vacío.
       - name: Traer estado
         if: ${{ !inputs.solo_red }}
+        env:
+          COLA_URL: ${{ secrets.COLA_URL }}
+          COLA_CLAVE: ${{ secrets.COLA_CLAVE }}
         run: |
           mkdir -p estado
-          if git fetch -q origin estado 2>/dev/null; then
-            git show FETCH_HEAD:estado.json > estado/estado.json
-          fi
+          curl -fsS --retry 4 --retry-all-errors -H "Authorization: Bearer ${COLA_CLAVE}" \
+            "${COLA_URL%/}/estado" -o estado/estado.json
+          python3 -c "import json; d = json.load(open('estado/estado.json', encoding='utf-8')); assert isinstance(d['offset'], int)"
 
       - name: Procesar Telegram
         if: ${{ !inputs.solo_red }}
@@ -78,12 +83,8 @@ jobs:
       - name: Guardar estado
         if: ${{ always() && !inputs.solo_red && hashFiles('estado/estado.json') != '' }}
         env:
-          GH_TOKEN: ${{ github.token }}
+          COLA_URL: ${{ secrets.COLA_URL }}
+          COLA_CLAVE: ${{ secrets.COLA_CLAVE }}
         run: |
-          d=$(mktemp -d)
-          cp estado/estado.json "$d/"
-          cd "$d"
-          git init -q -b estado
-          git -c user.name=bot -c user.email=bot@users.noreply.github.com add estado.json
-          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "estado $(date -u +%FT%TZ)"
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" estado
+          curl -fsS --retry 4 --retry-all-errors -X PUT -H "Authorization: Bearer ${COLA_CLAVE}" \
+            -H "Content-Type: application/json" --data-binary @estado/estado.json "${COLA_URL%/}/estado"

@@ -29,6 +29,29 @@ RAIZ = Path(__file__).resolve().parent.parent
 SEGUIR_ESCUCHANDO = 75   # segundos de silencio antes de terminar
 TOPE_CORRIDA = 200       # segundos como máximo escuchando (el workflow corta a los 5 minutos)
 
+# Si el bot estuvo parado (ej. GitHub sin minutos del 05 al 07/12/2026), los mensajes esperan en la cola. Uno
+# que esperó más que esto ya no se atiende (el viaje probablemente ya salió): se le avisa al chofer que lo
+# pida de nuevo. Los botones no se miran: su fecha es la del mensaje del bot, no la del toque.
+VIEJO_HORAS = 12
+AVISO_VIEJO = ("⚠️ Este pedido me llegó cuando el bot estaba parado y ya tiene más de {h} horas, así que no lo "
+               "proceso. Si todavía necesitás la guía, pedila de nuevo.")
+
+
+def es_viejo(u, ahora=None):
+    m = u.get("message") or {}
+    fecha = m.get("date")
+    return isinstance(fecha, int) and (ahora if ahora is not None else time.time()) - fecha > VIEJO_HORAS * 3600
+
+
+def descartar_viejo(tg, u):
+    m = u["message"]
+    if (m.get("chat") or {}).get("type") != "private":
+        return  # en un grupo no se contesta: el pedido viejo de otro no le importa a nadie
+    try:
+        tg.enviar(m["chat"]["id"], AVISO_VIEJO.format(h=VIEJO_HORAS), responder_a=m.get("message_id"))
+    except Exception as e:  # noqa: BLE001
+        print(f"No pude avisar del pedido viejo {u['update_id']}: {e}", file=sys.stderr)
+
 
 def cargar_env(ruta=RAIZ / ".env"):
     if not ruta.exists():
@@ -79,12 +102,13 @@ def main(args):
     bot.revisar_colgados()
     bot.reintentar_pendientes()  # pedidos que esperan a que vuelva la página de Minería
     bot.resumen_diario()       # una vez por día, de las 19 en adelante
-    borrados = estado.podar()  # el estado entero se empuja a la rama `estado` en cada corrida
+    borrados = estado.podar()  # el estado entero viaja al Worker de Cloudflare en cada corrida
     if borrados:
         print(f"Pedidos viejos borrados del estado: {borrados}", file=sys.stderr)
     continuo = "--continuo" in args
     inicio = ultimo = time.monotonic()
     hubo = False
+    viejos = 0
     while True:
         try:
             updates = tg.novedades(estado.d["offset"], espera=50 if continuo else (20 if hubo else 0))
@@ -99,6 +123,10 @@ def main(args):
             # El offset avanza antes de procesar: si algo falla, el mensaje no se reprocesa en bucle.
             estado.d["offset"] = u["update_id"] + 1
             estado.guardar()
+            if es_viejo(u):
+                viejos += 1
+                descartar_viejo(tg, u)
+                continue
             try:
                 bot.procesar(u)
             except Exception as e:  # noqa: BLE001 - un pedido roto no frena al resto
@@ -117,6 +145,12 @@ def main(args):
             continue
         if not updates:
             time.sleep(1)
+    if viejos:
+        try:
+            tg.enviar(bot.admin, f"ℹ️ Descarté {viejos} mensaje(s) de hace más de {VIEJO_HORAS} h (el bot estuvo "
+                                 "parado); a los choferes en privado les pedí que repitan el pedido.")
+        except Exception:  # noqa: BLE001
+            pass
     # Pedir novedades con el offset nuevo le confirma a Telegram lo procesado (si se cortó por el tope, falta).
     if hubo and not continuo:
         try:

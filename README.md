@@ -201,7 +201,7 @@ Iniciar en el bot nuevo.
 - **Propios** (vos, por privado): `/flota` da los números y `/flota tractores`, `/flota bateas`,
   `/flota choferes` o `/flota todo` el listado (partido, porque entero no entra cómodo en un mensaje);
   `/deshacer` borra el último cambio de flota y dice qué deshizo (o cancela un `/batea` que quedó
-  esperando los ejes); `/chofer 33765886 SANTIAGO MUÑOZ`
+  esperando los ejes); `/chofer 30123456 JUAN PEREZ`
   agrega o corrige un chofer (si un `/alta` falla, el bot te avisa con el DNI que escribió); `/conjunto TR18 Torres`
   cambia el chofer habitual de un tractor; `/batea BA23 AB123CD` agrega una batea; `/baja BA14`
   (o la patente) da de baja una batea vendida; `/tractor TR40 AB123CD 3` agrega un tractor (3 = sus ejes) y

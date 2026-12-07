@@ -18,6 +18,7 @@ class TGFalso:
         return self.tandas.pop(0) if self.tandas else []
 
     def enviar(self, *a, **k):
+        self.enviados = getattr(self, "enviados", []) + [a]
         return {}
 
 
@@ -80,6 +81,21 @@ class TestEscucha(unittest.TestCase):
         tandas = [[{"update_id": i}] for i in range(1, 100)]
         tg, bot, _ = self.correr(tandas, reloj())
         self.assertLess(len(bot.procesados), 30)  # el tope de la corrida (200 s) la corta antes del límite de 5 min
+
+    def test_pedido_viejo_no_se_procesa_y_se_pide_repetirlo(self):
+        import time
+        ahora = int(time.time())
+        viejo = {"update_id": 1, "message": {"message_id": 5, "date": ahora - 13 * 3600, "text": "tr18 ba09",
+                                             "chat": {"id": 77, "type": "private"}}}
+        nuevo = {"update_id": 2, "message": {"message_id": 6, "date": ahora - 3600, "text": "tr20 ba20",
+                                             "chat": {"id": 77, "type": "private"}}}
+        boton = {"update_id": 3, "callback_query": {"id": "x", "data": "si",
+                                                    "message": {"date": ahora - 48 * 3600, "chat": {"id": 77}}}}
+        tg, bot, _ = self.correr([[viejo, nuevo, boton]], reloj())
+        self.assertEqual(bot.procesados, [2, 3])
+        self.assertEqual(tg.enviados[0][0], 77)
+        self.assertIn("pedila de nuevo", tg.enviados[0][1])
+        self.assertIn("Descarté 1", tg.enviados[-1][1])  # aviso a Marcelo
 
 
 if __name__ == "__main__":
