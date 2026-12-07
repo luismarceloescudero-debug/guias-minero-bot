@@ -30,5 +30,6 @@ class AvisoApp:
 
 def desde_entorno(env):
     """La app a la que se avisa, o None si falta APP_URL o APP_CLAVE."""
-    url, clave = (env.get("APP_URL") or "").strip(), (env.get("APP_CLAVE") or "").strip()
+    # strip("\ufeff"): un secreto pegado desde Windows puede traer BOM y la URL deja de ser "https" (07/12/2026)
+    url, clave = ((env.get(k) or "").strip().strip("\ufeff").strip() for k in ("APP_URL", "APP_CLAVE"))
     return AvisoApp(url, clave) if url and clave else None

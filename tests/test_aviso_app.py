@@ -28,6 +28,8 @@ class TestAvisoApp(unittest.TestCase):
     def test_sin_url_o_sin_clave_no_avisa(self):
         self.assertIsNone(desde_entorno({}))
         self.assertIsNone(desde_entorno({"APP_URL": "https://x.workers.dev"}))
+        con_bom = desde_entorno({"APP_URL": "\ufeffhttps://x.workers.dev\n", "APP_CLAVE": "\ufeffk"})
+        self.assertEqual((con_bom.url, con_bom._clave), ("https://x.workers.dev", "k"))
         self.assertIsNone(desde_entorno({"APP_CLAVE": "k"}))
         self.assertIsNotNone(desde_entorno({"APP_URL": "https://x.workers.dev/", "APP_CLAVE": "k"}))
 
