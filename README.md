@@ -19,7 +19,7 @@ tarda unos 30 a 45 segundos (lo que tarda GitHub en arrancar). Después de conte
 escuchando** 75 segundos más (hasta 200 en total): el "Sí, es así" del chofer o su respuesta se atienden
 al instante, sin otra espera. GitHub lo corre además una vez por hora como respaldo (su cron solo no es
 confiable). Mientras el bot corre, el despertador no mira Telegram (le cortaría la escucha con un HTTP 409). El estado (choferes,
-canteras, grupos, pedidos) se guarda en la rama `estado`. `arrancar-pc.ps1` queda como alternativa.
+canteras, grupos, pedidos) se guarda en la base D1 del Worker de Cloudflare (`GET/PUT /estado`), no en el repo: el repo es público para que GitHub Actions sea gratis y el estado tiene DNI y nombres. `arrancar-pc.ps1` queda como alternativa.
 
 ### Aviso al instante (webhook)
 
@@ -112,7 +112,7 @@ Foto del grupo de choferes: `docs/marca/foto-grupo.png`. Las dos se regeneran co
 El **usuario** (`@...`) de un bot no distingue mayúsculas: `@mescudero_bot` y `@MESCUDERO_BOT` son el
 mismo y los dos funcionan en búsquedas y links (`t.me/mescudero_bot`). BotFather no ofrece cambiarlo:
 para otro usuario hay que crear un bot nuevo (`/newbot`) y cargar su token en `TELEGRAM_TOKEN`; las
-altas de choferes y canteras se conservan (están en la rama `estado`), pero cada uno tiene que tocar
+altas de choferes y canteras se conservan (están en el estado, en Cloudflare), pero cada uno tiene que tocar
 Iniciar en el bot nuevo.
 
 ## Sumar gente
@@ -384,7 +384,7 @@ Revisión del 06/11/2026. Lo que está puesto:
 - **Dependencias**: el bot es solo biblioteca estándar de Python. No hay paquetes de terceros que
   actualizar ni vulnerabilidades que seguir.
 - **El estado se poda**: los pedidos de más de 60 días se borran en cada arranque (se conserva el último
-  emitido de cada tractor). El `estado.json` viaja entero a la rama `estado` en cada corrida.
+  emitido de cada tractor). El `estado.json` viaja entero al Worker de Cloudflare (`PUT /estado`) en cada corrida.
 
 ## Aviso a la app de equipos (opcional)
 

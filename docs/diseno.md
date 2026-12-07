@@ -81,7 +81,7 @@ copia): camión, ejes, conductor, origen, destino, tara, neto, bruto, fecha y ho
 ## Estado
 
 `estado/estado.json`: offset de Telegram, choferes dados de alta, pedidos pendientes y emitidos.
-En Actions se guarda en la rama `estado` al final de cada corrida.
+En Actions se trae del Worker de Cloudflare (`GET /estado`, base D1) al empezar y se guarda ahí (`PUT /estado`) al final de cada corrida.
 
 ## Ensayo (idea de Marcelo, 29/10/2026) — NO SIRVE
 
