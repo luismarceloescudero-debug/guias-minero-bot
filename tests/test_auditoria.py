@@ -17,6 +17,7 @@ from pathlib import Path
 from bot import auditoria as A
 from bot import guia as G
 from bot.flujo import Bot, Estado
+from bot import flujo
 from tests.test_aviso_app import AvisoFalso
 from tests.test_bot import ADMIN, CHOFER, FLOTA, GUIAS, FakeSistema, FakeTG, boton, msg
 
@@ -109,6 +110,22 @@ class TestContar(unittest.TestCase):
             self.assertIn(esperado, t)
 
 
+class TestAppDesde(unittest.TestCase):
+    """El aviso a la app existe desde el 27/11: lo anterior no es un aviso perdido (no se cuenta ni se reenvía)."""
+    def setUp(self):
+        self.pedidos = {"a": ped(1, gid="g1", aviso_app="ok"), "b": ped(2, gid="g2", aviso_app="falló: HTTP 403"),
+                        "c": ped(3, gid="g3"), "viejo": ped(10, gid="g4")}
+        self.desde = A.desde_de("30", HOY)
+        self.antes, A.APP_DESDE = A.APP_DESDE, dia(3)[:10]
+        self.addCleanup(setattr, A, "APP_DESDE", self.antes)
+
+    def test_la_app_cuenta_solo_desde_que_existe_el_aviso(self):
+        r = A.contar(self.pedidos, None, self.desde)
+        self.assertEqual(r["entrega"]["app"], {"ok": 1, "falló": 1, "sin dato": 1})
+        self.assertEqual([p["guia_id"] for p in A.pendientes_app(self.pedidos, self.desde)], ["g3", "g2"])
+        self.assertIn(f"App de equipos (desde {dia(3)[8:10]}/{dia(3)[5:7]})", "\n".join(A.texto(r, con_app=True)))
+
+
 class TestBotAuditoria(unittest.TestCase):
     def armar(self, aviso=None, tg=None):
         self.tmp = tempfile.TemporaryDirectory()
@@ -174,6 +191,26 @@ class TestBotAuditoria(unittest.TestCase):
         self.bot.procesar(boton(ADMIN, f"reenviar_app:{A.desde_de('30', HOY)}"))  # ya no queda nada
         self.assertEqual(self.aviso.enviados, [])
 
+
+    def test_reenvio_por_tandas_para_no_pasarse_del_tiempo_de_la_corrida(self):
+        self.armar(AvisoFalso({"ok": True, "repetida": False}))
+        for i, gid in enumerate(("a" * 24, "b" * 24)):
+            self.estado.d["pedidos"][f"x:{i}"] = ped(1, gid=gid, nombre="JUAN PEREZ", hora=i)
+        self.sis.guias = lambda n=200: [gmin("a" * 24, 1), gmin("b" * 24, 1)]
+        antes, flujo.TIEMPO_REENVIO = flujo.TIEMPO_REENVIO, -1   # se acaba el tiempo después de cada aviso
+        self.addCleanup(setattr, flujo, "TIEMPO_REENVIO", antes)
+        desde = A.desde_de("30", HOY)
+        self.bot.procesar(boton(ADMIN, f"reenviar_app:{desde}"))
+        self.assertEqual(len(self.aviso.enviados), 1)
+        r = self.tg.a(ADMIN)[-1]
+        self.assertIn("1 nuevos", r["texto"])
+        self.assertIn("0 fallaron", r["texto"])
+        self.assertIn("Quedan 1", r["texto"])
+        self.assertEqual([d for fila in r["botones"] for _, d in fila], [f"reenviar_app:{desde}"])
+        self.assertEqual(sum(1 for p in self.estado.d["pedidos"].values() if p.get("aviso_app") == "ok"), 1)
+        self.bot.procesar(boton(ADMIN, f"reenviar_app:{desde}"))
+        self.assertEqual(len(self.aviso.enviados), 2)
+        self.assertNotIn("Quedan", self.tg.a(ADMIN)[-1]["texto"])
 
 if __name__ == "__main__":
     unittest.main()

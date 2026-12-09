@@ -239,6 +239,10 @@ Iniciar en el bot nuevo.
   en el pedido); lo de antes del 09/12 sale "sin dato". Si hay avisos a la app que fallaron o sin dato, te
   ofrece **📤 Reenviar N avisos a la app**: la app ignora las guías que ya tiene, así que no se duplica
   nada. Lo podés dar a un ayudante con `/permiso <quién> auditoria`; el reenvío es solo tuyo.
+  La columna de la app cuenta solo desde el **27/11** (`APP_DESDE`): antes el aviso no existía, así que
+  esas guías no son avisos perdidos y no se reenvían. El reenvío va **por tandas de ~90 s**
+  (`TIEMPO_REENVIO`), porque la corrida de GitHub se corta a los 5 min. Si quedan, te ofrece
+  "📤 Seguir: N más".
 
 ## Avisos: nadie se queda esperando
 
