@@ -38,7 +38,7 @@ AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, 
                "/parejas dice qué conjuntos tractor+batea hicieron más viajes (ej. /parejas 6 meses)\n"
                "Pedidos de cambios al bot: /mejora y el texto (lo puede mandar cualquiera dado de alta; "
                "te llega a vos y queda anotado en GitHub).\n"
-               "PDF: /pdf solo te reenvía los de hoy que no te llegaron; /pdf <ID o link> uno en particular\n"
+               "PDF: /pdf solo te reenvía los de hoy que no te llegaron; /pdf <ID, link o los últimos 6 del ID> uno en particular\n"
                "/auditoria cuenta las guías (bot y página de Minería) y qué entrega falló: /auditoria (7 días), "
                "/auditoria 30, /auditoria 27/11; con botón para reenviar a la app de equipos lo que no llegó\n"
                "Para probar vos mismo: /alta <DNI de la lista> (hacés de chofer) y "
@@ -669,6 +669,15 @@ class Bot:
             if not arg.strip():
                 return self._pdf_pendientes(chat)
             gid = arg.strip().rstrip("/").rsplit("/", 1)[-1]
+            corto = gid.lstrip("….").lower()  # los últimos 6 como los muestra /auditoria ("…7371aa")
+            if re.fullmatch(r"[0-9a-f]{6,23}", corto):
+                tiene = sorted({p["guia_id"] for p in self.estado.d["pedidos"].values()
+                                if p.get("guia_id") and p["guia_id"].endswith(corto)})
+                if len(tiene) != 1:
+                    return self.tg.enviar(chat, f"Hay más de una guía que termina en {corto}: pasame el ID completo."
+                                          if tiene else f"No encontré ninguna guía que termine en {corto} "
+                                          "(el bot guarda los últimos 60 días). Con el ID o el link completo sí la busco.")
+                gid = tiene[0]
             if not re.fullmatch(r"[0-9a-f]{24}", gid):
                 return self.tg.enviar(chat, "Decime el ID o el link de la guía, ej: /pdf 6aec62107f667a4237089b9f "
                                       "(o /pdf solo: te mando los de hoy que te faltan)")
