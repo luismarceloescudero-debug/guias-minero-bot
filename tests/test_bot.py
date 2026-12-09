@@ -1476,6 +1476,23 @@ class TestPDF(unittest.TestCase):
         self.bot.procesar(msg(CHOFER, f"/pdf {self.GID}"))  # solo el admin
         self.assertEqual(len(self.tg.documentos), 2)
 
+    def test_pdf_acepta_los_ultimos_caracteres_como_los_muestra_la_auditoria(self):
+        otra = "6b1b8ad1465f97582c1b8ad1"
+        ped = self.estado.d["pedidos"]
+        ped["a"] = {"estado": "emitida", "guia_id": self.GID, "creado": "2026-12-01T10:00:00-03:00", "nombre": "UNO"}
+        ped["b"] = {"estado": "emitida", "guia_id": otra, "creado": "2026-12-02T10:00:00-03:00", "nombre": "DOS"}
+        url = "https://transporteminero.mendoza.gov.ar/guiadownload/{}"
+        self.bot.procesar(msg(ADMIN, f"/pdf …{otra[-6:]}"))          # con los puntitos de la auditoría
+        self.bot.procesar(msg(ADMIN, f"/pdf {self.GID[-6:]}"))        # sin ellos
+        self.assertEqual(self.tg.documentos, [(ADMIN, url.format(otra)), (ADMIN, url.format(self.GID))])
+        self.bot.procesar(msg(ADMIN, "/pdf ffffff"))                 # no hay ninguna así
+        self.assertIn("No encontré", self.tg.a(ADMIN)[-1]["texto"])
+        ped["c"] = {"estado": "emitida", "guia_id": "0" * 18 + otra[-6:], "creado": "2026-12-03T10:00:00-03:00",
+                    "nombre": "TRES"}
+        self.bot.procesar(msg(ADMIN, f"/pdf {otra[-6:]}"))           # dos terminan igual: no adivina
+        self.assertIn("más de una", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertEqual(len(self.tg.documentos), 2)
+
     def test_si_el_pdf_no_sale_avisa_al_admin_con_el_motivo(self):
         self.tg.falla_pdf = True
         self.bot.procesar(msg(ADMIN, "/prueba guía a Tunuyán TR32 BA14 dni 90000003", 110))
