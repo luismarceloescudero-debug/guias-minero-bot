@@ -20,7 +20,9 @@ class AvisoApp:
         try:
             req = urllib.request.Request(
                 self.url + "/api/guia", data=json.dumps(datos, ensure_ascii=False).encode("utf-8"), method="POST",
-                headers={"Content-Type": "application/json", "X-Clave-Guias": self._clave})
+                # User-Agent propio: Cloudflare corta "Python-urllib/3.x" con 403 (error 1010) antes de llegar a la app.
+                headers={"Content-Type": "application/json", "X-Clave-Guias": self._clave,
+                         "User-Agent": "guias-minero-bot"})
             with urllib.request.urlopen(req, timeout=TIEMPO_MAXIMO) as r:
                 return 200 <= r.status < 300
         except Exception as e:  # noqa: BLE001 - el aviso jamás puede romper una emisión

@@ -265,6 +265,10 @@ Iniciar en el bot nuevo.
   *"⚠️ Error interno procesando un mensaje: URLError…"*). Si el corte fue justo después de que Telegram
   lo recibió, el mensaje puede llegar repetido: es preferible a perderlo. Un error HTTP de Telegram
   (por ejemplo 400) no se reintenta.
+- **Aviso a la app de equipos con 403** (`HTTP Error 403: Forbidden`, cuerpo `error code: 1010`). No es la
+  clave (una clave mal da 401): es Cloudflare, que corta a quien se presenta como `Python-urllib`. El aviso
+  manda `User-Agent: guias-minero-bot` desde el 09/12. Toda llamada nueva a un Worker de Cloudflare tiene
+  que llevar User-Agent propio.
 
 ## Cambiar el origen y el destino desde el chat
 
