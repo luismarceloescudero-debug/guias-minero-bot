@@ -44,6 +44,14 @@ class TestAvisoApp(unittest.TestCase):
         self.assertEqual(json.loads(req.data)["guia_id"], "abc123")
         self.assertLessEqual(uo.call_args[1]["timeout"], 10)
 
+    def test_se_presenta_con_nombre_propio_y_no_como_python_urllib(self):
+        # Cloudflare corta "Python-urllib/3.x" con 403 (error 1010) antes de llegar a la app (visto el 09/12).
+        with mock.patch("urllib.request.urlopen", return_value=RespuestaOk()) as uo:
+            AvisoApp("https://x.workers.dev", "k").avisar({"guia_id": "abc123"})
+        ua = uo.call_args[0][0].get_header("User-agent") or ""
+        self.assertIn("guias-minero-bot", ua)
+        self.assertNotIn("Python-urllib", ua)
+
     def test_si_la_app_no_responde_devuelve_falso_y_no_levanta(self):
         for error in (urllib.error.URLError("sin red"), urllib.error.HTTPError("u", 500, "x", {}, None), TimeoutError(), OSError("x"), ValueError("x")):
             with mock.patch("urllib.request.urlopen", side_effect=error):
