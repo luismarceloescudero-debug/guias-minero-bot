@@ -74,7 +74,7 @@ MENU_ADMIN = MENU_TODOS + [("estado", "Modo, guías de hoy y pedidos pendientes"
                            ("pausa", "Pausar la emisión automática"),
                            ("seguir", "Reanudar la emisión automática"),
                            ("prueba", "Probar el sistema (con un pedido: guía REAL)"),
-                           ("pdf", "Los PDF de hoy que te faltan (o /pdf ID o link)"),
+                           ("pdf", "Los PDF que te faltan (o /pdf ID, link o los últimos 6 del ID)"),
                            ("auditoria", "Contar guías y errores: /auditoria 30 o /auditoria 27/11")]
 # Permisos que Marcelo puede dar a un ayudante: cada uno habilita esos comandos. "alta" es aprobar las
 # altas de choferes y canteras (le llegan los pedidos con los botones). /permiso es solo de Marcelo.
@@ -754,13 +754,15 @@ class Bot:
                               botones=[[(f"📤 Seguir: {quedan} más", f"reenviar_app:{desde}")]] if quedan else None)
 
     def _pdf_pendientes(self, chat):
-        """/pdf solo: reenvía a Marcelo los PDF de las guías de hoy que no le llegaron (sin copiar IDs)."""
+        """/pdf solo: reenvía a Marcelo los PDF que no le llegaron (sin copiar IDs): los de hoy que no tienen la marca
+        y los de cualquier día cuyo envío quedó anotado como fallido (pdf_admin False). Los de antes de anotar
+        entregas (sin dato) no se mandan: no se sabe si le llegaron."""
         faltan = [p for p in sorted(self.estado.d["pedidos"].values(), key=lambda p: p["creado"])
-                  if p["estado"] == "emitida" and p.get("guia_id") and p["creado"][:10] == hoy_art()
-                  and not p.get("pdf_admin")]
+                  if p["estado"] == "emitida" and p.get("guia_id")
+                  and ((p["creado"][:10] == hoy_art() and not p.get("pdf_admin")) or p.get("pdf_admin") is False)]
         if not faltan:
-            return self.tg.enviar(chat, "Ya tenés el PDF de todas las guías de hoy. Para otra: /pdf <ID o link>")
-        self.tg.enviar(chat, f"Te mando {len(faltan)} PDF de hoy que te faltaban.")
+            return self.tg.enviar(chat, "No te falta ningún PDF. Para una en particular: /pdf <ID, link o los últimos 6 del ID>")
+        self.tg.enviar(chat, f"Te mando {len(faltan)} PDF que te faltaban.")
         for p in faltan:
             if self.mandar_pdf(chat, p["guia_id"], f"Guía {p['guia_id']} – {p['nombre']} ({p['creado'][11:16]})"):
                 p["pdf_admin"] = True

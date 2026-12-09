@@ -226,7 +226,7 @@ Iniciar en el bot nuevo.
 - Toda guía emitida llega con el resumen, el link y el PDF adjunto (`guia-<ID>.pdf`), al que la pidió y
   también a vos en la copia (el bot te copia el mismo PDF que recibió el chofer). Si el PDF no
   sale (el sistema tarda en generarlo: se reintenta 3 veces cada 5 s; o Telegram lo rechaza), el motivo
-  queda en el log de Actions y te llega un aviso con el link. `/pdf` solo te reenvía los PDF de las guías de hoy que no te llegaron (sin copiar números);
+  queda en el log de Actions y te llega un aviso con el link. `/pdf` solo te reenvía los PDF que no te llegaron: los de hoy sin marca y los de cualquier día cuyo envío quedó anotado como fallido (las de antes de anotar entregas no, no se sabe si llegaron);
   `/pdf <ID o link>` (o los últimos 6 caracteres del ID, como los muestra `/auditoria`: `/pdf 7371aa`) te reenvía el PDF de
   cualquier guía ya emitida. Para probarlo sin Telegram: Actions → bot → Run workflow → campo `pdf` con
   el ID de la guía (corre `python -m bot --pdf <ID>` y te lo manda a vos).

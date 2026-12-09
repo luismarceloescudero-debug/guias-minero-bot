@@ -1521,7 +1521,24 @@ class TestPDFPendientes(unittest.TestCase):
         self.assertTrue(ped["a"]["pdf_admin"])
         self.bot.procesar(msg(ADMIN, "/pdf"))  # ya no falta ninguno
         self.assertEqual(len(self.tg.documentos), 1)
-        self.assertIn("Ya tenés el PDF de todas", self.tg.a(ADMIN)[-1]["texto"])
+        self.assertIn("No te falta ningún PDF", self.tg.a(ADMIN)[-1]["texto"])
+
+    def test_pdf_solo_incluye_tambien_las_viejas_cuyo_pdf_fallo(self):
+        from bot.flujo import hoy_art
+        hoy = hoy_art() + "T10:00:00-03:00"
+        ped = self.estado.d["pedidos"]
+        ped["a"] = {"estado": "emitida", "guia_id": "a" * 24, "creado": hoy, "nombre": "UNO"}
+        ped["v"] = {"estado": "emitida", "guia_id": "e" * 24, "creado": "2026-12-02T08:11:00-03:00", "nombre": "VIEJA",
+                    "pdf_admin": False}                      # falló de verdad (se anotó)
+        ped["s"] = {"estado": "emitida", "guia_id": "f" * 24, "creado": "2026-11-01T10:00:00-03:00",
+                    "nombre": "SIN DATO"}                    # de antes de anotar entregas: no se manda
+        ped["o"] = {"estado": "emitida", "guia_id": "9" * 24, "creado": "2026-12-03T10:00:00-03:00", "nombre": "OK",
+                    "pdf_admin": True}
+        self.bot.procesar(msg(ADMIN, "/pdf"))
+        url = "https://transporteminero.mendoza.gov.ar/guiadownload/"
+        self.assertEqual(self.tg.documentos, [(ADMIN, url + "e" * 24), (ADMIN, url + "a" * 24)])
+        self.assertTrue(ped["v"]["pdf_admin"])
+        self.assertIsNone(ped["s"].get("pdf_admin"))
 
     def test_si_falla_el_envio_queda_pendiente(self):
         from bot.flujo import hoy_art
