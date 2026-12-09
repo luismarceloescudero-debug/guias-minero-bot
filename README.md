@@ -259,6 +259,12 @@ Iniciar en el bot nuevo.
   "Quedan guias para reintentar" y el despertador vuelve a arrancar el bot cada ~3 minutos. Cuando sale,
   te avisa "🟢 La página de Minería volvió (estuvo caída N min)". A las 3 horas (o al otro día) deja de
   intentar y se lo dice a los dos. Otros errores (clave mal, 401) no se reintentan: van a vos.
+- **Corte de red con Telegram** (`Connection reset by peer`, timeout). Cada llamada a Telegram se
+  reintenta 2 veces (a los 2 y 4 segundos). Antes no: el 09/12 la guía salió en Minería, pero el
+  "✅ Guía emitida" al chofer cortó y se perdieron el aviso, el PDF y tu copia (te llegó solo
+  *"⚠️ Error interno procesando un mensaje: URLError…"*). Si el corte fue justo después de que Telegram
+  lo recibió, el mensaje puede llegar repetido: es preferible a perderlo. Un error HTTP de Telegram
+  (por ejemplo 400) no se reintenta.
 
 ## Cambiar el origen y el destino desde el chat
 

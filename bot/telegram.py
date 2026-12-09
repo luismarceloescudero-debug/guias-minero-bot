@@ -25,18 +25,28 @@ class Telegram:
         except urllib.error.HTTPError as e:  # la clave no va en el error
             raise RuntimeError(f"Cola del Worker: HTTP {e.code} {e.read()[:200]!r}") from None
 
-    def _llamar(self, metodo, espera_http=30, **datos):
+    def _llamar(self, metodo, espera_http=30, intentos=3, **datos):
+        """Si la red corta (Connection reset, timeout) reintenta: el 09/12 un corte al mandar "✅ Guía emitida"
+        dejó al chofer sin aviso ni PDF. Un error HTTP (Telegram contestó) no se reintenta. Si el corte fue
+        después de que Telegram lo recibió, puede llegar repetido: mejor eso que perderlo."""
         req = urllib.request.Request(
             self._base + metodo,
             data=json.dumps({k: v for k, v in datos.items() if v is not None}).encode(),
             headers={"Content-Type": "application/json"},
         )
-        try:
-            with urllib.request.urlopen(req, timeout=espera_http) as r:
-                return json.loads(r.read())["result"]
-        except urllib.error.HTTPError as e:
-            # El token va en la URL: no se incluye en el error.
-            raise RuntimeError(f"Telegram {metodo}: HTTP {e.code} {e.read()[:200]!r}") from None
+        for intento in range(1, intentos + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=espera_http) as r:
+                    return json.loads(r.read())["result"]
+            except urllib.error.HTTPError as e:
+                # El token va en la URL: no se incluye en el error.
+                raise RuntimeError(f"Telegram {metodo}: HTTP {e.code} {e.read()[:200]!r}") from None
+            except OSError as e:  # URLError, ConnectionResetError y TimeoutError son OSError
+                if intento == intentos:
+                    raise
+                print(f"Telegram {metodo}: corte de red ({type(e).__name__}: {e}); reintento {intento}",
+                      file=sys.stderr)
+                time.sleep(2 * intento)
 
     def novedades(self, offset, espera=0, intentos=3):
         """getUpdates se puede repetir sin riesgo: el offset evita duplicados. Si la red corta
@@ -45,7 +55,7 @@ class Telegram:
             try:
                 if self.cola:
                     return self._de_la_cola(offset, espera)
-                return self._llamar("getUpdates", espera_http=espera + 15, offset=offset, timeout=espera,
+                return self._llamar("getUpdates", espera_http=espera + 15, intentos=1, offset=offset, timeout=espera,
                                     allowed_updates=["message", "callback_query"])
             except (urllib.error.URLError, OSError):
                 if intento == intentos:
