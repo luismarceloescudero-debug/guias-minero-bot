@@ -16,7 +16,8 @@ class AvisoApp:
         self.ultimo_error = ""
 
     def avisar(self, datos):
-        """True si la app lo recibió. Cualquier falla devuelve False y deja el motivo (sin la clave) en `ultimo_error`."""
+        """Si la app lo recibió, su respuesta ({"ok": true, "repetida": bool}; repetida = ya la tenía). Cualquier falla
+        devuelve False y deja el motivo (sin la clave) en `ultimo_error`."""
         try:
             req = urllib.request.Request(
                 self.url + "/api/guia", data=json.dumps(datos, ensure_ascii=False).encode("utf-8"), method="POST",
@@ -24,7 +25,14 @@ class AvisoApp:
                 headers={"Content-Type": "application/json", "X-Clave-Guias": self._clave,
                          "User-Agent": "guias-minero-bot"})
             with urllib.request.urlopen(req, timeout=TIEMPO_MAXIMO) as r:
-                return 200 <= r.status < 300
+                if not 200 <= r.status < 300:
+                    self.ultimo_error = f"HTTP {r.status}"
+                    return False
+                try:
+                    respuesta = json.loads(r.read() or b"{}")
+                except ValueError:
+                    respuesta = {}
+                return dict(respuesta, ok=True) if isinstance(respuesta, dict) else {"ok": True}
         except Exception as e:  # noqa: BLE001 - el aviso jamás puede romper una emisión
             self.ultimo_error = f"{type(e).__name__}: {e}".replace(self._clave, "***")
             return False

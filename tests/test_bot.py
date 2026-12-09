@@ -976,7 +976,7 @@ class TestComandosNuevos(unittest.TestCase):
         self.assertEqual([c for c, _ in admin], ["start", "alta", "id", "mejora", "direcciones", "estado", "flota", "chofer",
                                                  "tractor", "batea", "conjunto", "baja", "deshacer", "parejas",
                                                  "pausa",
-                                                 "seguir", "prueba", "pdf", "permiso", "permisos", "invitar", "qr"])
+                                                 "seguir", "prueba", "pdf", "auditoria", "permiso", "permisos", "invitar", "qr"])
         self.assertTrue(all(0 < len(d) <= 256 and c.islower() for c, d in admin))
         # Otra corrida con el mismo menú no lo vuelve a mandar
         otro = Bot(self.tg, FakeSistema(), FLOTA, Estado(self.estado.ruta), ADMIN)

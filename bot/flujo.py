@@ -5,9 +5,11 @@ import re
 import secrets
 import sys
 import urllib.parse
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from . import auditoria as AU
 from . import guia as G
 from .pedidos import (RE_PATENTE, Pedido, alias_de_razon_social, aplicar_cambios, ejes_batea, chofer_mencionado, chofer_por_dni, cuit_valido, dueño_habitual, tractores_de,
                       formatear_cuit, interpretar, leer_identificacion, normalizar)
@@ -32,6 +34,8 @@ AYUDA_ADMIN = ("Comandos: /estado /pausa /seguir /prueba (con un pedido atrás, 
                "Pedidos de cambios al bot: /mejora y el texto (lo puede mandar cualquiera dado de alta; "
                "te llega a vos y queda anotado en GitHub).\n"
                "PDF: /pdf solo te reenvía los de hoy que no te llegaron; /pdf <ID o link> uno en particular\n"
+               "/auditoria cuenta las guías (bot y página de Minería) y qué entrega falló: /auditoria (7 días), "
+               "/auditoria 30, /auditoria 27/11; con botón para reenviar a la app de equipos lo que no llegó\n"
                "Para probar vos mismo: /alta <DNI de la lista> (hacés de chofer) y "
                "/alta <CUIT> <razón social> (hacés de cantera, ej. Frettes).\n"
                "En un grupo: agregame y mandá /grupo ahí.\n"
@@ -65,13 +69,14 @@ MENU_ADMIN = MENU_TODOS + [("estado", "Modo, guías de hoy y pedidos pendientes"
                            ("pausa", "Pausar la emisión automática"),
                            ("seguir", "Reanudar la emisión automática"),
                            ("prueba", "Probar el sistema (con un pedido: guía REAL)"),
-                           ("pdf", "Los PDF de hoy que te faltan (o /pdf ID o link)")]
+                           ("pdf", "Los PDF de hoy que te faltan (o /pdf ID o link)"),
+                           ("auditoria", "Contar guías y errores: /auditoria 30 o /auditoria 27/11")]
 # Permisos que Marcelo puede dar a un ayudante: cada uno habilita esos comandos. "alta" es aprobar las
 # altas de choferes y canteras (le llegan los pedidos con los botones). /permiso es solo de Marcelo.
 PERMISOS = {"alta": (), "chofer": ("/chofer", "/choferes", "/invitar", "/qr"), "tractor": ("/tractor", "/tractores"),
             "batea": ("/batea", "/bateas"), "baja": ("/baja",), "conjunto": ("/conjunto",),
             "flota": ("/flota",), "deshacer": ("/deshacer",), "parejas": ("/parejas",), "estado": ("/estado",),
-            "pausa": ("/pausa", "/seguir"), "pdf": ("/pdf",), "prueba": ("/prueba",),
+            "pausa": ("/pausa", "/seguir"), "pdf": ("/pdf",), "prueba": ("/prueba",), "auditoria": ("/auditoria",),
             "direcciones": (), "cantera": ()}  # /direcciones con datos y /cantera con datos: cargar
 PERMISO_DE = {c: k for k, cmds in PERMISOS.items() for c in cmds}
 MENU_ADMIN = MENU_ADMIN + [("permiso", "Dar permisos a un ayudante: /permiso Torres chofer alta"),
@@ -665,7 +670,66 @@ class Bot:
             return self.mandar_pdf(chat, gid, f"Guía {gid}")
         if cmd == "/prueba":
             return self._prueba_real(uid, chat, arg, m) if arg.strip() else self._prueba(chat)
+        if cmd == "/auditoria":
+            return self._auditoria(uid, chat, arg)
         return self.tg.enviar(chat, AYUDA_ADMIN)
+
+    # ---------- auditoría: cuántas guías salieron y qué entrega falló ----------
+
+    def _guias_mineria(self, desde):
+        """El listado de la página de Minería que cubre desde esa fecha: (guías, cuántas se pidieron, error)."""
+        dias = (datetime.now(G.ART).date() - datetime.strptime(desde, "%Y-%m-%d").date()).days + 1
+        pedidas = min(1000, max(200, 40 * dias))
+        try:
+            self.sistema.login()
+            return self.sistema.guias(n=pedidas), pedidas, None
+        except ErrorSistema as e:
+            return None, pedidas, e
+
+    def _auditoria(self, uid, chat, arg):
+        desde = AU.desde_de(arg, datetime.now(G.ART))
+        if desde is None:
+            return self.tg.enviar(chat, "No entendí el período. Usá: /auditoria (7 días), /auditoria 30, "
+                                  "/auditoria hoy o /auditoria 27/11")
+        guias, pedidas, error = self._guias_mineria(desde)
+        r = AU.contar(self.estado.d["pedidos"], guias, desde, abiertos=ESPERANDO + ("cantera", "cantera_respondio", "reintentar"),
+                      pedidas=pedidas)
+        lineas = AU.texto(r, con_app=bool(self.aviso_app), error_mineria=error)
+        pend = AU.pendientes_app(self.estado.d["pedidos"], desde) if self.aviso_app else []
+        botones = ([[(f"📤 Reenviar {len(pend)} avisos a la app", f"reenviar_app:{desde}")]]
+                   if pend and uid == self.admin else None)
+        return self.tg.enviar(chat, "\n".join(lineas)[:4000], botones=botones)
+
+    def _reenviar_app(self, chat, desde):
+        """Reenvía a la app de equipos los avisos que fallaron o no tienen dato. La app ignora los que ya tiene
+        (responde repetida), así que reenviar de más no duplica nada."""
+        pend = AU.pendientes_app(self.estado.d["pedidos"], desde)
+        if not self.aviso_app or not pend:
+            return self.tg.enviar(chat, "No queda ningún aviso para reenviar a la app.")
+        guias, _, error = self._guias_mineria(desde)
+        por_id = {g.get("_id"): g for g in guias or []}
+        cuenta, fallas = Counter(), []
+        for p in pend:
+            g = por_id.get(p["guia_id"])
+            if g is None:
+                try:
+                    g = self.sistema.guia(p["guia_id"])
+                except ErrorSistema as e:
+                    fallas.append(f"…{p['guia_id'][-6:]}: no pude leerla en Minería ({e})"[:200])
+                    continue
+            c = {"tractor": p.get("tractor"), "tractor_dominio": g.get("dominio"), "batea": p.get("batea"),
+                 "batea_dominio": (g.get("camion") or {}).get("patenteAcoplado") or None, "ejes": g.get("cantidadEjes")}
+            estado = self._avisar_a_la_app(p, g, c, p["guia_id"], self._origen_de(p))
+            cuenta[estado] += 1
+            if estado == "falló":
+                fallas.append(f"…{p['guia_id'][-6:]}: {p['aviso_app']}"[:200])
+        self.estado.guardar()
+        lineas = [f"📤 Reenvío a la app de equipos: {cuenta['ok']} nuevos · {cuenta['repetida']} ya estaban · "
+                  f"{cuenta['falló'] + (len(pend) - sum(cuenta.values()))} fallaron"]
+        if error:
+            lineas.append(f"(La página de Minería no respondió el listado: {str(error)[:150]})")
+        lineas += [f"• {f}" for f in fallas[:15]]
+        return self.tg.enviar(chat, "\n".join(lineas))
 
     def _pdf_pendientes(self, chat):
         """/pdf solo: reenvía a Marcelo los PDF de las guías de hoy que no le llegaron (sin copiar IDs)."""
@@ -1581,6 +1645,11 @@ class Bot:
             self.tg.enviar(alta["chat"], f"No fue aprobado. Hablá con {self.empresa}.")
             return contar(f"Rechazado: {nombre}.")
 
+        if accion == "reenviar_app":
+            if uid != self.admin:
+                return self.tg.responder_boton(q["id"], "Solo Marcelo.")
+            listo()
+            return self._reenviar_app(msg.get("chat", {}).get("id", uid), clave)
         if accion in ("pdfs_dia", "links_dia"):
             if uid != self.admin:
                 return self.tg.responder_boton(q["id"], "Solo Marcelo.")
@@ -2158,9 +2227,13 @@ class Bot:
         link = self.sistema.link(guia_id)
         mapas = "\n".join(f"📍 {que}: {m}" for que, m in (("Origen", self._mapa(origen)),
                                                       ("Destino", self._mapa(p["destino"]))) if m)
-        # Siempre va el resumen con el link, para controlar lo que salió (sobre todo si no se preguntó antes)
+        # Siempre va el resumen con el link, para controlar lo que salió (sobre todo si no se preguntó antes).
+        # Cada entrega queda anotada en el pedido para /auditoria (si Telegram corta, queda en False).
+        p["chofer_avisado"] = False
         self.tg.enviar(p["chat"], f"✅ Guía emitida\n{texto}\n{mapas}\n{link}", p["msg"])
+        p["chofer_avisado"] = True
         doc = self.mandar_pdf(p["chat"], guia_id, f"Guía {guia_id} – {p['nombre']}", p["msg"])
+        p["pdf_chofer"] = bool(doc)
         p["pdf_admin"] = bool(doc) and p["chat"] == self.admin  # si a Marcelo no le llega, /pdf solo lo reenvía
         if p["chat"] != self.admin:
             botones_admin = ([[("💾 Guardar como destino fijo", f"guardar_libre:{p['clave']}")]]
@@ -2179,9 +2252,10 @@ class Bot:
 
     def _avisar_a_la_app(self, p, g, c, guia_id, origen):
         """Fase 3: le cuenta a la app de equipos que salió esta guía (un viaje más en su base). Mejor esfuerzo: la guía ya
-        está emitida, así que ningún error de acá puede frenar nada."""
+        está emitida, así que ningún error de acá puede frenar nada. Anota el resultado en p["aviso_app"] para
+        /auditoria y lo devuelve: "ok", "repetida" (la app ya la tenía) o "falló"."""
         if not self.aviso_app:
-            return
+            return None
         try:
             cantera = p.get("cantera")
             cantera = cantera.get("nombre") if isinstance(cantera, dict) else cantera
@@ -2193,10 +2267,18 @@ class Bot:
                      "batea": c.get("batea"), "batea_dominio": c.get("batea_dominio"), "dni": g.get("dni"),
                      "chofer": g.get("nombreApellido"), "ejes": c["ejes"], "neto": g.get("pesoNeto"), "bruto": g.get("peso"),
                      "origen": self._lugar(origen), "destino": self._lugar(p["destino"]), "cantera": cantera or None}
-            if not self.aviso_app.avisar(datos):
-                print(f"Aviso a la app de equipos NO llegó (guía {guia_id}): {getattr(self.aviso_app, 'ultimo_error', '')}", file=sys.stderr)
+            r = self.aviso_app.avisar(datos)
+            if not r:
+                motivo = getattr(self.aviso_app, "ultimo_error", "") or "sin respuesta"
+                print(f"Aviso a la app de equipos NO llegó (guía {guia_id}): {motivo}", file=sys.stderr)
+                p["aviso_app"] = f"falló: {motivo}"[:200]
+                return "falló"
+            p["aviso_app"] = "repetida" if isinstance(r, dict) and r.get("repetida") else "ok"
+            return p["aviso_app"]
         except Exception as e:  # noqa: BLE001
             print(f"Aviso a la app de equipos falló (guía {guia_id}): {type(e).__name__}: {e}", file=sys.stderr)
+            p["aviso_app"] = f"falló: {type(e).__name__}: {e}"[:200]
+            return "falló"
 
     # ---------- ensayo: una guía de prueba diferida que se edita en cada prueba ----------
 
