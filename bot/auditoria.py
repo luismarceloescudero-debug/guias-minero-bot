@@ -18,6 +18,9 @@ NOMBRES = {"a_mano": "a mano", "rechazada": "rechazadas", "revisar": "a revisar"
 ENTREGAS = (("chofer", "chofer_avisado", "Aviso al chofer"), ("pdf_chofer", "pdf_chofer", "PDF al chofer"),
             ("pdf_admin", "pdf_admin", "Tu copia del PDF"))
 MAX_PROBLEMAS = 15
+# El aviso a la app de equipos existe desde el 27/11/2026 (commit 21f4cb9): lo anterior nunca se mandó ni se perdió,
+# así que no se cuenta en la columna de la app ni se reenvía (la app no tiene por qué recibir viajes viejos).
+APP_DESDE = "2026-11-27"
 
 
 def desde_de(arg, ahora):
@@ -70,7 +73,11 @@ def emitidas(pedidos, desde):
 
 def pendientes_app(pedidos, desde):
     """Guías del bot cuyo aviso a la app falló o no se sabe: las que hay que reenviar (la app ignora repetidas)."""
-    return [p for p in emitidas(pedidos, desde) if _estado_entrega(p.get("aviso_app")) != "ok"]
+    return [p for p in emitidas(pedidos, desde) if _con_app(p) and _estado_entrega(p.get("aviso_app")) != "ok"]
+
+
+def _con_app(p):
+    return p.get("creado", "")[:10] >= APP_DESDE
 
 
 def contar(pedidos, guias_mineria, desde, abiertos=(), pedidas=None):
@@ -86,7 +93,7 @@ def contar(pedidos, guias_mineria, desde, abiertos=(), pedidas=None):
     problemas = []
     for p in con_guia:
         fallas = []
-        for clave, campo, nombre in ENTREGAS + (("app", "aviso_app", "App de equipos"),):
+        for clave, campo, nombre in ENTREGAS + ((("app", "aviso_app", "App de equipos"),) if _con_app(p) else ()):
             e = _estado_entrega(p.get(campo))
             entrega[clave][e] += 1
             if e == "falló":
@@ -148,7 +155,7 @@ def texto(r, con_app=False, error_mineria=None):
         lineas += ["", f"📬 Entrega de las {emit} guías del bot"]
         lineas += [f"• {nombre}: {_cuenta(r['entrega'][clave])}" for clave, _, nombre in ENTREGAS]
         if con_app:
-            lineas.append(f"• App de equipos: {_cuenta(r['entrega']['app'])}")
+            lineas.append(f"• App de equipos (desde {_corto(APP_DESDE)}): {_cuenta(r['entrega']['app'])}")
         if any(c.get("sin dato") for c in r["entrega"].values()):
             lineas.append("«sin dato» = guías de antes del 09/12, cuando el bot no lo anotaba.")
     problemas = [(p, [f for f in fallas if con_app or f != "app de equipos"]) for p, fallas in r["problemas"]]

@@ -4,6 +4,7 @@ import json
 import re
 import secrets
 import sys
+import time
 import urllib.parse
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -14,6 +15,10 @@ from . import guia as G
 from .pedidos import (RE_PATENTE, Pedido, alias_de_razon_social, aplicar_cambios, ejes_batea, chofer_mencionado, chofer_por_dni, cuit_valido, dueño_habitual, tractores_de,
                       formatear_cuit, interpretar, leer_identificacion, normalizar)
 from .sistema import ErrorSistema
+
+# Segundos que puede usar un toque de "Reenviar avisos a la app": la corrida de GitHub se corta a los 5 min y
+# cada aviso tarda 1-2 s (hasta 8 si la app no contesta). Lo que no entra queda para el próximo toque.
+TIEMPO_REENVIO = 90
 
 EN_CHARLA = ("confirmar", "esperando_conjunto", "esperando_destino", "esperando_chofer", "esperando_depto")  # esperando al que pidió
 ESPERANDO = EN_CHARLA + ("consultar_admin",)
@@ -708,14 +713,18 @@ class Bot:
             return self.tg.enviar(chat, "No queda ningún aviso para reenviar a la app.")
         guias, _, error = self._guias_mineria(desde)
         por_id = {g.get("_id"): g for g in guias or []}
-        cuenta, fallas = Counter(), []
+        cuenta, fallas, inicio, hechos = Counter(), [], time.monotonic(), 0
         for p in pend:
+            if hechos and time.monotonic() - inicio > TIEMPO_REENVIO:
+                break  # lo que no entra queda para el próximo toque (la corrida se corta a los 5 min)
+            hechos += 1
             g = por_id.get(p["guia_id"])
             if g is None:
                 try:
                     g = self.sistema.guia(p["guia_id"])
                 except ErrorSistema as e:
                     fallas.append(f"…{p['guia_id'][-6:]}: no pude leerla en Minería ({e})"[:200])
+                    cuenta["falló"] += 1
                     continue
             c = {"tractor": p.get("tractor"), "tractor_dominio": g.get("dominio"), "batea": p.get("batea"),
                  "batea_dominio": (g.get("camion") or {}).get("patenteAcoplado") or None, "ejes": g.get("cantidadEjes")}
@@ -725,11 +734,15 @@ class Bot:
                 fallas.append(f"…{p['guia_id'][-6:]}: {p['aviso_app']}"[:200])
         self.estado.guardar()
         lineas = [f"📤 Reenvío a la app de equipos: {cuenta['ok']} nuevos · {cuenta['repetida']} ya estaban · "
-                  f"{cuenta['falló'] + (len(pend) - sum(cuenta.values()))} fallaron"]
+                  f"{cuenta['falló']} fallaron"]
         if error:
             lineas.append(f"(La página de Minería no respondió el listado: {str(error)[:150]})")
         lineas += [f"• {f}" for f in fallas[:15]]
-        return self.tg.enviar(chat, "\n".join(lineas))
+        quedan = len(pend) - hechos
+        if quedan:
+            lineas.append(f"Quedan {quedan}: tocá de nuevo para seguir (van por tandas para no cortar el bot).")
+        return self.tg.enviar(chat, "\n".join(lineas),
+                              botones=[[(f"📤 Seguir: {quedan} más", f"reenviar_app:{desde}")]] if quedan else None)
 
     def _pdf_pendientes(self, chat):
         """/pdf solo: reenvía a Marcelo los PDF de las guías de hoy que no le llegaron (sin copiar IDs)."""
