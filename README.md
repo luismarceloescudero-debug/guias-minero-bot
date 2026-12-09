@@ -230,6 +230,15 @@ Iniciar en el bot nuevo.
   `/pdf <ID o link>` te reenvía el PDF de
   cualquier guía ya emitida. Para probarlo sin Telegram: Actions → bot → Run workflow → campo `pdf` con
   el ID de la guía (corre `python -m bot --pdf <ID>` y te lo manda a vos).
+- **`/auditoria`** (09/12/2026) cuenta las guías de un período y dice qué entrega falló. `/auditoria` = 7
+  días, `/auditoria 30`, `/auditoria hoy`, `/auditoria 27/11` (tope: 60 días, lo que guarda el bot). Dice:
+  pedidos al bot (con guía, sin guía por motivo, abiertos: suman el total); la **página de Minería** (total,
+  del bot y cargadas a mano en la web; marca una guía del bot que no aparezca allá); y la entrega de cada
+  guía del bot: aviso al chofer, PDF al chofer, tu copia del PDF y aviso a la app de equipos (ok / falló /
+  sin dato). Cada guía anota eso al emitirse (`chofer_avisado`, `pdf_chofer`, `pdf_admin`, `aviso_app`
+  en el pedido); lo de antes del 09/12 sale "sin dato". Si hay avisos a la app que fallaron o sin dato, te
+  ofrece **📤 Reenviar N avisos a la app**: la app ignora las guías que ya tiene, así que no se duplica
+  nada. Lo podés dar a un ayudante con `/permiso <quién> auditoria`; el reenvío es solo tuyo.
 
 ## Avisos: nadie se queda esperando
 
